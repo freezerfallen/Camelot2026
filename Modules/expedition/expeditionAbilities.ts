@@ -382,7 +382,7 @@ export const expeditionAbilities: Record<number, ExpeditionAbility> = {
         // Gintoki Sakata EX || Gintoki EX
         name: "Rent-Paying Mode",
         emoji: "💸",
-        description: "**Dispatch**: Every rare boss encounter has a **0.6%** chance (**+0.6%** per ascension, max **3.6%**) to grant **1** bonus EX pull. The encounter's chest is still awarded.",
+        description: "**Dispatch**: Every rare boss encounter has a **0.6%** chance (**+0.6%** per ascension, max **3.6%**) to grant **1** bonus <a:ex:1542903901320122368> pull. The encounter's chest is still awarded.",
         lootModes: ["dispatch"],
         loot: (ctx, event) => {
             if (event.kind !== "actionResolve" || event.action !== "rare") return;
@@ -390,7 +390,7 @@ export const expeditionAbilities: Record<number, ExpeditionAbility> = {
             const chance = Math.min(0.036, 0.006 * (1 + ctx.ascensionRank));
             if (ctx.rng() >= chance) return;
             event.expulls += 1;
-            event.note = `💸 **${ctx.self.name}** entered rent-paying mode and earnt **+1 EX pull**!`;
+            event.note = `💸 **${ctx.self.name}** entered rent-paying mode and earnt **+1 <a:ex:1542903901320122368> pull**!`;
         },
     },
     24256: {
@@ -406,7 +406,7 @@ export const expeditionAbilities: Record<number, ExpeditionAbility> = {
             if (ctx.rng() >= chance) return;
             event.expulls += 1;
             event.replaceWithExpull = true;
-            event.text = `💠 **${ctx.self.name}** snaps the action away into **+1 EX pull**!`;
+            event.text = `💠 **${ctx.self.name}** snaps the action away into **+1 <a:ex:1542903901320122368> pull**!`;
         },
     },
 };

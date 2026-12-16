@@ -87,7 +87,7 @@ export const getMinimalUserSchemas = async (ids: string[]): Promise<Pick<UserSch
     return users;
 };
 
-const SELECT_COMPACT_USER_SCHEMA = `SELECT rowid, id, name, xp, coins, lilies, season_keys, favchar, battlechar, lootbox, created, lastvote, lastvoteserver, weeklyclaimed, dailyclaimed, dailystreak, lastdaily, lastonline, pullcount, pullstacks, pullstacksinterval, pullstotal, lastss, lasts, premium, pullresets, ssshard, sshard, ashard, bshard, cshard, dshard, ssticket, sticket, aticket, bticket, cticket, dticket, votestotal, arenawins, arenalosses, arenastreak, arenastreakhighest, animationdelay, achievements, newbie, lastpull, pullreminder, votereminder, items, skins, hpbars, hpbar, eventpts, eventpts2, brbest, mailbox, eventrewreceived, gems, tutorial, dailies, guild, donatedtotal, genesispity, genesisdupepity, presets, itemlock, party, stampedechar, bosshuntchar, bosshuntchanged, mailreceived, class, aboutme, profilecolor, jades, pass, passlevel, freepassclaimed, premiumpassclaimed, celebrateclaimed, expulls, level, bank, charxp, feedlimit, findoption, referred_by, referred_gems, referrals_claimed, passpurchaselimit, expity, expity_standard, expity_rateup, expity_limited, exguarantee, exguarantee_rateup, exguarantee_limited, exspark_rateup, exspark_limited, exspark_rotation_rateup, exspark_rotation_limited, craze_equipment, equipment, trial_equipment, craze_levels, shield_slot, lastguildjoin, valentine, bosshuntruns, bosshuntrevreceived, bosshuntdamage, monthlyshop, itemwishlist, stampedeenergy, background, backgrounds, charlock, animelock, cow_participation, cow_chars, cow_timer, cow_rolled_today, rankscore, guild_marks, chars, char_ref, char_fragmenta, char_ascension, char_skin, dungeon_floors, hidden_dungeon, dungeon_limit, dungeon_classes, dungeon_classlevels, image_credits, skill_tree, skill_points, raid_supports, stamps, user_settings, custom_skins, discovered_via, yule_chapter, yule_chapter_failed, yule_timestamp, perpetual_fire, perpetual_fragments, phantasmagoria_supports, phantasmagoria_boss_data, phantasmagoria_selected_boss, echo, echo_purchases, phantasmagoria_strategy, phantasmagoria_class, phantasmagoria_equipment, phantasm_event_quests, chestsopened, lootboxesopened, ticketsopened, expedition_attempts, leviathan_admiration FROM users`;
+const SELECT_COMPACT_USER_SCHEMA = `SELECT rowid, id, name, xp, coins, lilies, season_keys, favchar, battlechar, lootbox, created, lastvote, lastvoteserver, weeklyclaimed, dailyclaimed, dailystreak, lastdaily, lastonline, pullcount, pullstacks, pullstacksinterval, pullstotal, lastss, lasts, premium, pullresets, ssshard, sshard, ashard, bshard, cshard, dshard, ssticket, sticket, aticket, bticket, cticket, dticket, votestotal, arenawins, arenalosses, arenastreak, arenastreakhighest, animationdelay, achievements, newbie, lastpull, pullreminder, votereminder, expeditionreminder, items, skins, hpbars, hpbar, eventpts, eventpts2, brbest, mailbox, eventrewreceived, gems, tutorial, dailies, guild, donatedtotal, genesispity, genesisdupepity, presets, itemlock, party, stampedechar, bosshuntchar, bosshuntchanged, mailreceived, class, aboutme, profilecolor, jades, pass, passlevel, freepassclaimed, premiumpassclaimed, celebrateclaimed, expulls, level, bank, charxp, feedlimit, findoption, referred_by, referred_gems, referrals_claimed, passpurchaselimit, expity, expity_standard, expity_rateup, expity_limited, exguarantee, exguarantee_rateup, exguarantee_limited, exspark_rateup, exspark_limited, exspark_rotation_rateup, exspark_rotation_limited, craze_equipment, equipment, trial_equipment, craze_levels, shield_slot, lastguildjoin, valentine, bosshuntruns, bosshuntrevreceived, bosshuntdamage, monthlyshop, itemwishlist, stampedeenergy, background, backgrounds, charlock, animelock, cow_participation, cow_chars, cow_timer, cow_rolled_today, rankscore, guild_marks, chars, char_ref, char_fragmenta, char_ascension, char_skin, dungeon_floors, hidden_dungeon, dungeon_limit, dungeon_classes, dungeon_classlevels, image_credits, skill_tree, skill_points, raid_supports, stamps, user_settings, custom_skins, discovered_via, yule_chapter, yule_chapter_failed, yule_timestamp, perpetual_fire, perpetual_fragments, phantasmagoria_supports, phantasmagoria_boss_data, phantasmagoria_selected_boss, echo, echo_purchases, phantasmagoria_strategy, phantasmagoria_class, phantasmagoria_equipment, phantasm_event_quests, chestsopened, lootboxesopened, ticketsopened, expedition_attempts, leviathan_admiration FROM users`;
 
 export const getUserSchema = async (id: string): Promise<CompactUserSchema | undefined> => {
     const [user] = await query(`${SELECT_COMPACT_USER_SCHEMA} WHERE id = $1`, [id]) as [CompactUserSchema];
@@ -666,11 +666,21 @@ export const loadPullResets = async (): Promise<Pick<UserSchema, "id" | "premium
 };
 
 export const loadVoteReminders = async (): Promise<Pick<UserSchema, "id" | "lastvote">[]> => {
-    const users = await query(`SELECT id, lastvote FROM users 
-        WHERE votereminder = 1 
+    const users = await query(`SELECT id, lastvote FROM users
+        WHERE votereminder = 1
         AND lastvote IS NOT NULL
         AND (EXTRACT(EPOCH FROM (NOW() - lastvote)) / 3600) < 12
     `, []) as Pick<UserSchema, "id" | "lastvote">[];
+    return users;
+};
+
+/** Users with expedition reminders enabled and a dispatch that has not returned yet. */
+export const loadExpeditionReminders = async (): Promise<{ id: string; readyat: number }[]> => {
+    const users = await query(`SELECT id, (expedition_state->'dispatch'->>'readyAt')::bigint AS readyat FROM users
+        WHERE expeditionreminder = 1
+        AND expedition_state->'dispatch'->>'readyAt' IS NOT NULL
+        AND (expedition_state->'dispatch'->>'readyAt')::bigint > (EXTRACT(EPOCH FROM NOW()) * 1000)
+    `, []) as { id: string; readyat: number }[];
     return users;
 };
 

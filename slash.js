@@ -1387,6 +1387,7 @@ const commands = [
 					.addChoices(
 						{ name: 'pulls', value: 'pulls' },
 						{ name: 'votes', value: 'votes' },
+						{ name: 'expeditions', value: 'expeditions' },
 					)
 			)
 	}.data.toJSON(),

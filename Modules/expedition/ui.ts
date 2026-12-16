@@ -69,6 +69,7 @@ import {
     planSignature,
     progressBar,
     repairExpeditionGear,
+    traitMaterialLabel,
 } from "./rewards";
 import {
     acquireManualLock,
@@ -302,7 +303,7 @@ export function dispatchClaimEmbed(summary: DispatchClaimSummary): EmbedBuilder 
         .setDescription(lines.join("\n"));
 }
 
-export function levelUpEmbed(user: Pick<CompactUserSchema, "items" | "itemlock" | "expedition_state">): EmbedBuilder {
+export function levelUpEmbed(user: Pick<CompactUserSchema, "items" | "expedition_state">): EmbedBuilder {
     const state = user.expedition_state;
     const pointsByTrait = eligiblePointsByTrait(user);
     const lines = [
@@ -317,11 +318,12 @@ export function levelUpEmbed(user: Pick<CompactUserSchema, "items" | "itemlock" 
         const ready = isTraitReady(info);
         const points = pointsByTrait[trait];
         const maxed = info.level >= MAX_TRAIT_LEVEL;
+        const short = ready && points < (cost ?? 0);
         const next = xpForNext(info.level);
         lines.push(
             `${TRAIT_EMOJIS[trait]} **${TRAIT_NAMES[trait]}** — Lv. **${info.level}**`,
             `> **XP**${progressBar(maxed ? 1 : info.xp / Math.max(1, next), 1, "\n> ")} ${maxed ? "MAX" : `${Math.floor(Math.min(info.xp, next))}/${next} XP`}`,
-            `> ${maxed ? "<a:check:873196253276700682> Maximum level reached" : ready ? `<a:check:873196253276700682> Ready to level up — **${cost}** points` : `Needs a full XP bar${cost ? ` · next level costs **${cost}** points` : ""}`}`,
+            `> ${maxed ? "<a:check:873196253276700682> Maximum level reached" : short ? `Not enough **${traitMaterialLabel(trait)}** — needs **${cost}** points, you have **${points.toLocaleString()}**` : ready ? `<a:check:873196253276700682> Ready to level up — **${cost}** points` : `Needs a full XP bar${cost ? ` · next level costs **${cost}** points` : ""}`}`,
             `> Category materials available: **${points.toLocaleString()}** points`,
             "",
         );
@@ -929,7 +931,7 @@ async function beginBattle(interaction: ButtonInteraction, userId: string, area:
 async function showLevelUp(interaction: ButtonInteraction, userId: string) {
     const { user, state } = await refreshState(userId);
     await interaction.editReply({
-        embeds: [levelUpEmbed({ items: user.items, itemlock: user.itemlock, expedition_state: state })],
+        embeds: [levelUpEmbed({ items: user.items, expedition_state: state })],
         components: levelUpComponents(state, userId),
     });
 }
@@ -938,7 +940,7 @@ async function showLevelUpPlan(interaction: ButtonInteraction, userId: string, r
     const trait = asTrait(rawTrait);
     if (!trait) return showErrorScreen(interaction, userId, "Unknown trait.");
     const { user, state } = await refreshState(userId);
-    const plan = planLevelUp({ items: user.items, itemlock: user.itemlock, expedition_state: state }, trait);
+    const plan = planLevelUp({ items: user.items, expedition_state: state }, trait);
     if (!plan.ok) return showErrorScreen(interaction, userId, levelUpErrorMessage(plan));
 
     const rows = [
@@ -1073,7 +1075,10 @@ export async function handleExpeditionButton(interaction: ButtonInteraction) {
                 return await interaction.editReply({ embeds: [mapEmbed(state)], components: [backRow(userId)] });
             };
             case "help":
-                return await showHelp(interaction, userId, parts[3]);
+                // `ref-expedition-help-<userId>` has no page segment; only the
+                // pager buttons (`help-<page>-<userId>`) carry one, and the
+                // trailing owner ID must never be parsed as a page.
+                return await showHelp(interaction, userId, parts.length > 4 ? parts[3] : undefined);
             case "dispatch":
                 return await showDispatchWizard(interaction, userId);
             case "explore":

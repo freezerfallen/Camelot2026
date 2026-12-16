@@ -27,6 +27,13 @@ export const query = async (text: string, params?: any[]) => {
     };
 };
 
+// Boot-time handlers must not race the migration IIFE below: awaiting this
+// promise guarantees the schema (including freshly added columns) has settled.
+let resolveDatabaseReady: () => void = () => { };
+export const databaseReady = new Promise<void>((resolve) => {
+    resolveDatabaseReady = resolve;
+});
+
 
 async function createTables() {
     // Users table
@@ -80,6 +87,7 @@ async function createTables() {
         lastpull TIMESTAMP,
         pullreminder INT DEFAULT 0 NOT NULL,
         votereminder INT DEFAULT 1 NOT NULL,
+        expeditionreminder INT DEFAULT 0 NOT NULL,
         items JSONB DEFAULT '{}' NOT NULL,
         skins INT[] DEFAULT ARRAY[]::INT[] NOT NULL,
         hpbars INT[] DEFAULT ARRAY[]::INT[] NOT NULL,
@@ -752,6 +760,7 @@ async function alterTables() {
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS char_fragmenta JSONB DEFAULT '{}' NOT NULL`);
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS expedition_state JSONB DEFAULT '{}'::jsonb NOT NULL`);
     await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS expedition_attempts INT DEFAULT 3 NOT NULL`);
+    await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS expeditionreminder INT DEFAULT 0 NOT NULL`);
     await query(`ALTER TABLE stampedes ADD COLUMN IF NOT EXISTS kingphaseends TIMESTAMPTZ`);
     await query(`ALTER TABLE stampedes ADD COLUMN IF NOT EXISTS kingdamage JSONB DEFAULT '{}'::jsonb NOT NULL`);
     await query(`ALTER TABLE stampedes ADD COLUMN IF NOT EXISTS kingattempts JSONB DEFAULT '{}'::jsonb NOT NULL`);
@@ -780,6 +789,26 @@ async function alterTables() {
                     AND newer.participation <> '{}'::jsonb
             )
     `);
+    // The rowid column was never unique-constrained, so historical imports may have left duplicate
+    // rowids behind. The unique index below would then fail to create, aborting the whole boot
+    // migration chain (this is what blocked the exspark columns from ever being added). Reconcile
+    // duplicates first: exact copies are deleted with the oldest physical row kept; rows with
+    // distinct content sharing a rowid are reassigned to fresh sequence values, since nothing
+    // outside this table references stampedes.rowid.
+    await query(`DO $$
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'idx_stampedes_rowid') THEN
+            DELETE FROM stampedes s
+            USING stampedes kept
+            WHERE s.rowid = kept.rowid
+                AND s.ctid > kept.ctid
+                AND row_to_json(s)::jsonb IS NOT DISTINCT FROM row_to_json(kept)::jsonb;
+            UPDATE stampedes s
+            SET rowid = nextval('stampedes_rowid_seq')
+            WHERE s.ctid NOT IN (SELECT min(ctid) FROM stampedes GROUP BY rowid);
+            PERFORM setval('stampedes_rowid_seq', (SELECT COALESCE(MAX(rowid), 1) FROM stampedes));
+        END IF;
+    END$$;`);
     await query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_stampedes_rowid ON stampedes(rowid)`);
 
     // EX banner rework: pity is now tracked per banner, and a separate flag remembers that the
@@ -907,5 +936,9 @@ async function resetDatabase(migrate: boolean = false) {
         console.log(`Database initialization complete (db size: ${size})`);
     } catch (error) {
         console.error('Database initialization failed:', error);
+    } finally {
+        // Resolves even on failure so boot-time consumers can proceed and
+        // surface their own query errors instead of hanging forever.
+        resolveDatabaseReady();
     };
 })();

@@ -244,15 +244,15 @@ const aneiraAbility = new skillInfo(11, 70, async (myStats, eStats, mybuff, ebuf
 
     return AbilityResponse.SUCCESS;
 }, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
-    eStats.stampedeMitigation = 0.7;
+    eStats.stampedeMitigation = 0.4;
     eStats.element = 1;
 
     matchStats.on("attack", ({ caster, target, targetBuff, options }) => {
         if (caster === eStats) {
             if ((options.damage ?? 0) > 0) targetBuff.hp.push(new buffInfo("+", -Math.max(1, Math.floor(target.hp * 0.05)), 2));
         } else if (target === eStats && options.element === 1 && eStats.stampedeMitigation > 0) {
-            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.05);
-            const gain = Math.max(1, Math.floor(eStats.atk * 0.05));
+            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.04);
+            const gain = Math.max(1, Math.floor(eStats.atk * 0.02));
             eStats.atk += gain;
             ebuff.atk.push(new buffInfo("+", gain, 9999));
             notice.push(`\n❄️ **${enemy.name}**'s frost armor cracked! Mitigation: **${Math.round(eStats.stampedeMitigation * 100)}%**, ATK **+${gain}**.`);
@@ -261,8 +261,8 @@ const aneiraAbility = new skillInfo(11, 70, async (myStats, eStats, mybuff, ebuf
 
     matchStats.on("burn", ({ caster, target, targetBuff, options }) => {
         if (target === eStats && caster === myStats && eStats.stampedeMitigation > 0) {
-            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.05);
-            const gain = Math.max(1, Math.floor(eStats.atk * 0.05));
+            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.04);
+            const gain = Math.max(1, Math.floor(eStats.atk * 0.02));
             eStats.atk += gain;
             ebuff.atk.push(new buffInfo("+", gain, 9999));
             notice.push(`\n❄️ **${enemy.name}**'s frost armor cracked! Mitigation: **${Math.round(eStats.stampedeMitigation * 100)}%**, ATK **+${gain}**.`);
@@ -282,18 +282,18 @@ const yetiAbility = new skillInfo(12, 50, async (myStats, eStats, mybuff, ebuff,
 
     return AbilityResponse.SUCCESS;
 }, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
-    eStats.stampedeMitigation = 0.35;
+    eStats.stampedeMitigation = 0.24;
 
     matchStats.on("attack", ({ caster, target, options }) => {
         if (target !== eStats || caster === eStats || options.element !== 1 || eStats.stampedeMitigation <= 0) return;
 
-        eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.05);
+        eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.04);
         notice.push(`\n❄️ **${enemy.name}**'s hide cracked! Mitigation: **${Math.round(eStats.stampedeMitigation * 100)}%**.`);
     });
 
     matchStats.on("burn", ({ caster, target, targetBuff, options }) => {
         if (target === eStats && caster === myStats && eStats.stampedeMitigation > 0) {
-            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.05);
+            eStats.stampedeMitigation = Math.max(0, eStats.stampedeMitigation - 0.04);
             notice.push(`\n❄️ **${enemy.name}**'s hide cracked! Mitigation: **${Math.round(eStats.stampedeMitigation * 100)}%**`);
         };
     });
@@ -440,7 +440,7 @@ export const stampedeSets: Record<StampedeSetKey, StampedeSet> = {
             left: "Aneira",
             ability: aneiraAbility,
             traits: [
-                "❄️ **Frost Armor**: takes **70%** less damage. Every <a:frost1:1504497507185725473><a:frost2:1504497408233705512> hit or __BURN__ she takes cracks it by **5%** and grants her **+5%** ATK",
+                "❄️ **Frost Armor**: takes **40%** less damage. Every <a:frost1:1504497507185725473><a:frost2:1504497408233705512> hit or __BURN__ she takes cracks it by **4%** and grants her **+2%** ATK",
                 "All of her attacks apply a **5%** HP DoT for **2** rounds",
                 "**Active**: Encases the player in ice, sealing non-instant buffs for **2** rounds, then follows up with three frozen lances dealing **60%**, **80%** and **220%** damage (**70** <:mana:1047269152957661255>)",
             ],
@@ -450,7 +450,7 @@ export const stampedeSets: Record<StampedeSetKey, StampedeSet> = {
             left: "Yeti",
             ability: yetiAbility,
             traits: [
-                "❄️ **Frost Hide**: takes **35%** less damage. Every <a:frost1:1504497507185725473><a:frost2:1504497408233705512> hit or __BURN__ it takes cracks it by **5%**",
+                "❄️ **Frost Hide**: takes **24%** less damage. Every <a:frost1:1504497507185725473><a:frost2:1504497408233705512> hit or __BURN__ it takes cracks it by **4%**",
                 "Every **10** rounds hurls a boulder dealing **25%** of the player's max HP as unavoidable damage and permanently lowering their max HP by the same amount. Freezing it at the right moment skips the boulder attack.",
                 "**Active**: Strikes with **4** hits at **120%** damage each. After **5** uses it unleashes a berserk flurry at **240%** damage with guaranteed critical hits (**50** <:mana:1047269152957661255>)",
             ],

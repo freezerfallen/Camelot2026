@@ -15,6 +15,11 @@ const exportCommand: SlashCommand = {
             updateUsers(interaction.user.id, { votereminder: { type: 'set', value: author.schema.votereminder ? 0 : 1 } });
             return interaction.reply(`${author.schema.votereminder ? "Disabled" : "Enabled"} vote reminders`);
         };
+
+        if (reminder === "expeditions") {
+            updateUsers(interaction.user.id, { expeditionreminder: { type: 'set', value: author.schema.expeditionreminder ? 0 : 1 } });
+            return interaction.reply(`${author.schema.expeditionreminder ? "Disabled" : "Enabled"} expedition reminders`);
+        };
     },
 };
 

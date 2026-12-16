@@ -37,6 +37,18 @@ const TRAIT_ITEM_TYPES: Record<ExpeditionTrait, ItemType[]> = {
     resistance: ["ascension material"],
 };
 
+const MATERIAL_TYPE_LABELS: Partial<Record<ItemType, string>> = {
+    fish: "fish",
+    "crafting material": "crafting materials",
+    "levelup material": "level-up materials",
+    "ascension material": "ascension materials",
+};
+
+/** Human-readable list of the material types a trait accepts. */
+export function traitMaterialLabel(trait: ExpeditionTrait): string {
+    return TRAIT_ITEM_TYPES[trait].map((type) => MATERIAL_TYPE_LABELS[type] ?? type).join(" + ");
+}
+
 interface EligibleItem {
     itemId: number;
     name: string;
@@ -46,17 +58,21 @@ interface EligibleItem {
     count: number;
 }
 
-/** Every eligible, unlocked stack in the user's inventory, lowest grade first. */
-function eligibleItems(user: Pick<CompactUserSchema, "items" | "itemlock">, trait: ExpeditionTrait): EligibleItem[] {
+/**
+ * Every eligible stack in the user's inventory, lowest grade first.
+ *
+ * `itemlock` is deliberately ignored: it holds weapon codes (`uniqueid` prefixes),
+ * never loot keys, and `/item` renames can make those codes look like item IDs.
+ */
+function eligibleItems(user: Pick<CompactUserSchema, "items">, trait: ExpeditionTrait): EligibleItem[] {
     const allowed = new Set<ItemType>(TRAIT_ITEM_TYPES[trait]);
-    const locked = new Set(user.itemlock ?? []);
     const result: EligibleItem[] = [];
 
     for (const [key, rawCount] of Object.entries(user.items ?? {})) {
         const count = Math.floor(Number(rawCount) || 0);
         if (count <= 0) continue;
         const itemId = Number(key);
-        if (!Number.isInteger(itemId) || itemId < 0 || locked.has(key)) continue;
+        if (!Number.isInteger(itemId) || itemId < 0) continue;
 
         const item = items[itemId];
         if (!(item instanceof itemInfo) || !allowed.has(item.type)) continue;
@@ -75,17 +91,16 @@ function eligibleItems(user: Pick<CompactUserSchema, "items" | "itemlock">, trai
 }
 
 /** Total eligible points for every trait in a single inventory pass. */
-export function eligiblePointsByTrait(user: Pick<CompactUserSchema, "items" | "itemlock">): Record<ExpeditionTrait, number> {
+export function eligiblePointsByTrait(user: Pick<CompactUserSchema, "items">): Record<ExpeditionTrait, number> {
     const totals: Record<ExpeditionTrait, number> = { duration: 0, water: 0, land: 0, resistance: 0 };
     const allowed = new Map<ExpeditionTrait, Set<ItemType>>();
     for (const trait of EXPEDITION_TRAITS) allowed.set(trait, new Set(TRAIT_ITEM_TYPES[trait]));
-    const locked = new Set(user.itemlock ?? []);
 
     for (const [key, rawCount] of Object.entries(user.items ?? {})) {
         const count = Math.floor(Number(rawCount) || 0);
         if (count <= 0) continue;
         const itemId = Number(key);
-        if (!Number.isInteger(itemId) || itemId < 0 || locked.has(key)) continue;
+        if (!Number.isInteger(itemId) || itemId < 0) continue;
 
         const item = items[itemId];
         if (!(item instanceof itemInfo)) continue;
@@ -257,7 +272,7 @@ function planSelection(eligible: EligibleItem[], required: number): PlanSelectio
         : exactPlan(eligible, required);
 }
 
-export function planLevelUp(user: Pick<CompactUserSchema, "items" | "itemlock" | "expedition_state">, trait: ExpeditionTrait): LevelUpPlan | LevelUpPlanError {
+export function planLevelUp(user: Pick<CompactUserSchema, "items" | "expedition_state">, trait: ExpeditionTrait): LevelUpPlan | LevelUpPlanError {
     const state = user.expedition_state;
     const info = state.traits[trait];
     const required = levelUpCost(info.level, trait);
@@ -332,7 +347,7 @@ export function levelUpErrorMessage(plan: LevelUpPlanError): string {
     const name = TRAIT_NAMES[plan.trait];
     if (plan.reason === "max_level") return `**${name}** is already at the maximum level.`;
     if (plan.reason === "not_ready") return `**${name}** does not have a full XP bar yet.`;
-    return `Not enough category materials to level up **${name}** (needs **${plan.required}** points, you have **${plan.points}**).`;
+    return `Not enough **${traitMaterialLabel(plan.trait)}** to level up **${name}** (needs **${plan.required}** points, you have **${plan.points}**).`;
 }
 
 /** Mutates a copy of the item map according to a plan. */
@@ -347,10 +362,10 @@ function spendPlan(itemsMap: Record<string, number>, plan: LevelUpPlan): Record<
     return next;
 }
 
-/** Spends lock-safe category materials and raises one trait level in a single transaction. */
+/** Spends category materials and raises one trait level in a single transaction. */
 export async function levelUpTrait(userId: string, trait: ExpeditionTrait, expectedSignature?: string): Promise<{ plan: LevelUpPlan; state: ExpeditionState; items: Record<string, number>; }> {
     return withExpeditionAccount(userId, async (account) => {
-        const plan = planLevelUp({ items: account.items, itemlock: account.itemlock, expedition_state: account.state }, trait);
+        const plan = planLevelUp({ items: account.items, expedition_state: account.state }, trait);
         if (!plan.ok) throw new ExpeditionError(levelUpErrorMessage(plan));
         if (expectedSignature && planSignature(plan.items) !== expectedSignature) {
             throw new ExpeditionStalePlanError("Your materials changed since the preview. Review the updated level-up plan.");
@@ -385,7 +400,7 @@ export async function repairExpeditionGear(userId: string): Promise<{ bronze: nu
         ];
 
         for (const [itemId, label, amount] of requirements) {
-            if ((currentItems[itemId] ?? 0) < amount) throw new ExpeditionError(`You need **${amount}** ${label} to repair.`);
+            if ((currentItems[itemId] ?? 0) < amount) throw new ExpeditionError(`You need **${amount}** ${label} to repair.\n-# If you have higher tier ingots, you may convert them into ${label} using \`/convert ingots\`.`);
         };
 
         for (const [itemId, , amount] of requirements) {

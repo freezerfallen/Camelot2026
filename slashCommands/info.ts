@@ -108,15 +108,16 @@ const exportCommand: SlashCommand = {
 
                     const ascension = ownedCharacterIds.has(chars[0].id) ? ascensionProgress(chars[0].id, stats) : "";
                     //@ts-ignore
-                    embeds[0].setDescription(`**${fSkins ? fSkins[currentSkin - 1].name : chars[0].name}**\n${splitTitle(chars[0].anime)}\n${ascension ? `${ascension}\n` : ""}${fSkins?.[currentSkin - 1]?.obtain ? "Obtain: `" + fSkins[currentSkin - 1].obtain + "`" + (stats.skins.includes(fSkins[currentSkin - 1].id) ? "<a:check:873196253276700682>" : "") : ""}`).setImage(fSkins?.[currentSkin - 1]?.image || chars[0].image);
+                    embeds[0].setDescription(`**${fSkins ? fSkins[currentSkin - 1].name : chars[0].name}**\n${splitTitle(chars[0].anime)}\n${ascension ? `${ascension}\n` : ""}${fSkins?.[currentSkin - 1]?.obtain ? "Obtain: `" + fSkins[currentSkin - 1].obtain + "`" + (stats.skins.includes(fSkins[currentSkin - 1].id) ? "<a:check:873196253276700682>" : "") : ""}`);
                     if (skins.filter((e) => e.cid == chars[0].id).length > 0) {
                         embeds[0].setFooter({ text: `ID: #${chars[0].id} | EP: ${formatNumberWithQuotes(ep)}\nSkin: ${currentSkin}/${pagesTotal}` });
                     };
 
                     // Swap only this character's file; keep every other attachment on the message.
                     const displayed = await resolveEmbed(fSkins?.[currentSkin - 1]?.image || chars[0].image, "display", `char-${chars[0].id}`);
+                    embeds[0].setImage(displayed.url);
                     const reply = await interaction.fetchReply().catch(() => null);
-                    if (!reply) return interaction.editReply({ embeds });
+                    if (!reply) return interaction.editReply({ embeds, files: displayed.file ? [displayed.file] : undefined });
                     const keep = [...reply.attachments.values()]
                         .filter((attachment) => !attachment.name?.startsWith(`char-${chars[0].id}.`))
                         .map((attachment) => ({ id: attachment.id }));
@@ -161,7 +162,9 @@ const exportCommand: SlashCommand = {
                 img = char.getImage(stats.premium, stats.custom_skins[char.id], stats.char_skin[char.id]);
                 if (char.id === 18011 && charstats.maskinfo) img = { "phantasmal": "https://i.imgur.com/vKmnIqq.png", "verdant": "https://i.imgur.com/sWYC62u.png", "valkyrie": "https://i.imgur.com/Sn3MQZ7.png" }[charstats.maskinfo as "phantasmal" | "verdant" | "valkyrie"];
 
-                const art = await resolveEmbed(img, "display", `char-${char.id}`);
+                const charSkins = skins.filter((e) => e.cid == char.id);
+                const selectedSkin = charSkins.find((e) => e.id === stats.char_skin[char.id]);
+                const art = await resolveEmbed(selectedSkin?.image ?? img, "display", `char-${char.id}`);
                 if (art.file) files.push(art.file);
 
                 const Embed = new EmbedBuilder()
@@ -189,13 +192,13 @@ const exportCommand: SlashCommand = {
                     .setFooter({ text: `You have ${dupes} ${dupes === 1 ? "copy" : "copies"} of ${char.gender === "F" ? "her" : "him"}\nEP: ${formatNumberWithQuotes(charstats.ep)} | Expertise: ${charstats.expertise}`, iconURL: user.displayAvatarURL({ size: 2048 }) });
                 // if (skins.filter((e) => e.cid == char.id).length === 0) return interaction.reply({ embeds: [Embed] });
 
-                if (skins.filter((e) => e.cid == char.id).length > 0) {
-                    fSkins = [{ image: img, name: char.name, id: -1 }, ...skins.filter((e) => e.cid == char.id)];
+                if (charSkins.length > 0) {
+                    fSkins = [{ image: img, name: char.name, id: -1 }, ...charSkins];
                     const foundSkin = fSkins.find((e) => e.id === stats.char_skin[char.id]);
                     currentSkin = foundSkin ? fSkins.indexOf(foundSkin) + 1 : 1;
                     pagesTotal = fSkins.length;
 
-                    Embed.setDescription(`**${fSkins[currentSkin - 1].name}**\n${splitTitle(char.anime)}\n\n **Level** ${charstats.lvl}ㅤ**Ref.** ${getRefinement(charstats.ref)}\n${fragmentaLine ? `${fragmentaLine}\n` : ""}${ascension ? `${ascension}\n` : ""}**Class**: ${cls}\n**Equipment**: ${charstats.weaponicon}${stats.premium > 3 && charstats.shieldicon ? charstats.shieldicon : ""} ${charstats.helmeticon || "<:helmet_empty:1034499888878198885>"}${charstats.cuirassicon || "<:cuirass_empty:1034499890165858305>"}${charstats.glovesicon || "<:gloves_empty:1034499892409794570>"}${charstats.bootsicon || "<:boots_empty:1034499893919764480>"}\n**Items**: <:rune_empty:1034507494539669635> <:ring_empty:1034509903886299136><:locked:1034511902417621002><:locked:1034511902417621002>`).setImage(fSkins[currentSkin - 1].image).setFooter({ text: `You have ${dupes} ${dupes === 1 ? "copy" : "copies"} of ${char.gender === "F" ? "her" : "him"}\nEP: ${formatNumberWithQuotes(charstats.ep)} | Skin: ${currentSkin}/${pagesTotal}`, iconURL: user.displayAvatarURL({ size: 2048 }) });
+                    Embed.setDescription(`**${fSkins[currentSkin - 1].name}**\n${splitTitle(char.anime)}\n\n **Level** ${charstats.lvl}ㅤ**Ref.** ${getRefinement(charstats.ref)}\n${fragmentaLine ? `${fragmentaLine}\n` : ""}${ascension ? `${ascension}\n` : ""}**Class**: ${cls}\n**Equipment**: ${charstats.weaponicon}${stats.premium > 3 && charstats.shieldicon ? charstats.shieldicon : ""} ${charstats.helmeticon || "<:helmet_empty:1034499888878198885>"}${charstats.cuirassicon || "<:cuirass_empty:1034499890165858305>"}${charstats.glovesicon || "<:gloves_empty:1034499892409794570>"}${charstats.bootsicon || "<:boots_empty:1034499893919764480>"}\n**Items**: <:rune_empty:1034507494539669635> <:ring_empty:1034509903886299136><:locked:1034511902417621002><:locked:1034511902417621002>`).setFooter({ text: `You have ${dupes} ${dupes === 1 ? "copy" : "copies"} of ${char.gender === "F" ? "her" : "him"}\nEP: ${formatNumberWithQuotes(charstats.ep)} | Skin: ${currentSkin}/${pagesTotal}`, iconURL: user.displayAvatarURL({ size: 2048 }) });
                 };
 
                 embeds.push(Embed);
@@ -240,11 +243,12 @@ const exportCommand: SlashCommand = {
 
                     const ascension = ascensionProgress(chars[0].id, stats);
                     const fragmentaLine = chars[0].rarity === "EX" && charstats.ref >= 6 ? `**Fragmenta**: ${getFragmentaLevel(stats, chars[0].id)}/30` : "";
-                    embeds[0].setDescription(`**${fSkins?.[currentSkin - 1]?.name || chars[0].name}**\n${splitTitle(chars[0].anime)}\n\n **Level** ${charstats.lvl}ㅤ**Ref.** ${getRefinement(charstats.ref)}\n${fragmentaLine ? `${fragmentaLine}\n` : ""}${ascension ? `${ascension}\n` : ""}**Class**: ${cls}\n**Equipment**: ${charstats.weaponicon}${stats.premium > 3 && charstats.shieldicon ? charstats.shieldicon : ""} ${charstats.helmeticon || "<:helmet_empty:1034499888878198885>"}${charstats.cuirassicon || "<:cuirass_empty:1034499890165858305>"}${charstats.glovesicon || "<:gloves_empty:1034499892409794570>"}${charstats.bootsicon || "<:boots_empty:1034499893919764480>"}\n**Items**: <:rune_empty:1034507494539669635> <:ring_empty:1034509903886299136><:locked:1034511902417621002><:locked:1034511902417621002>`).setImage(fSkins?.[currentSkin - 1]?.image || chars[0].image).setFooter({ text: `You have ${dupes} ${dupes === 1 ? "copy" : "copies"} of ${chars[0].gender === "F" ? "her" : "him"}\nEP: ${formatNumberWithQuotes(charstats.ep)} | Skin: ${currentSkin}/${pagesTotal}`, iconURL: user.displayAvatarURL({ size: 2048 }) });
+                    embeds[0].setDescription(`**${fSkins?.[currentSkin - 1]?.name || chars[0].name}**\n${splitTitle(chars[0].anime)}\n\n **Level** ${charstats.lvl}ㅤ**Ref.** ${getRefinement(charstats.ref)}\n${fragmentaLine ? `${fragmentaLine}\n` : ""}${ascension ? `${ascension}\n` : ""}**Class**: ${cls}\n**Equipment**: ${charstats.weaponicon}${stats.premium > 3 && charstats.shieldicon ? charstats.shieldicon : ""} ${charstats.helmeticon || "<:helmet_empty:1034499888878198885>"}${charstats.cuirassicon || "<:cuirass_empty:1034499890165858305>"}${charstats.glovesicon || "<:gloves_empty:1034499892409794570>"}${charstats.bootsicon || "<:boots_empty:1034499893919764480>"}\n**Items**: <:rune_empty:1034507494539669635> <:ring_empty:1034509903886299136><:locked:1034511902417621002><:locked:1034511902417621002>`).setFooter({ text: `You have ${dupes} ${dupes === 1 ? "copy" : "copies"} of ${chars[0].gender === "F" ? "her" : "him"}\nEP: ${formatNumberWithQuotes(charstats.ep)} | Skin: ${currentSkin}/${pagesTotal}`, iconURL: user.displayAvatarURL({ size: 2048 }) });
                     // Swap only this character's file; keep every other attachment on the message.
                     const displayed = await resolveEmbed(fSkins?.[currentSkin - 1]?.image || chars[0].image, "display", `char-${chars[0].id}`);
+                    embeds[0].setImage(displayed.url);
                     const reply = await interaction.fetchReply().catch(() => null);
-                    if (!reply) return interaction.editReply({ embeds });
+                    if (!reply) return interaction.editReply({ embeds, files: displayed.file ? [displayed.file] : undefined });
                     const keep = [...reply.attachments.values()]
                         .filter((attachment) => !attachment.name?.startsWith(`char-${chars[0].id}.`))
                         .map((attachment) => ({ id: attachment.id }));

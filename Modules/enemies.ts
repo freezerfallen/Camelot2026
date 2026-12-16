@@ -3857,8 +3857,8 @@ const legacyPhantasmagoriaBosses: enemyInfo[] = [
 // Only the four event bosses below are selectable while the event is running.
 
 function createPhantasmBoss1(): enemyInfo {
-    const hpBase = 2300;
-    const hpGrowth = 1150;
+    const hpBase = 1800;
+    const hpGrowth = 800;
 
     return new enemyInfo("Froska", "Human", "The Oculist", "M", true, { mana: 1000, mg: 20 }, {}, {}, [], ["https://res.cloudinary.com/z8ygeb38/image/upload/v1797130632/froska.png"], [], 0,
         new skillInfo(0, 20, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
@@ -3926,8 +3926,8 @@ function createPhantasmBoss1(): enemyInfo {
 };
 
 function createPhantasmBoss2(): enemyInfo {
-    const hpBase = 2300;
-    const hpGrowth = 1150;
+    const hpBase = 1800;
+    const hpGrowth = 800;
 
     return new enemyInfo("Ginruise", "Gingerbread", "The Bakery Brawler", "NB", true, { mana: 1000, mg: 20 }, {}, {}, [], ["https://res.cloudinary.com/z8ygeb38/image/upload/v1797130632/Ginruise.png"], [], 1,
         new skillInfo(0, 60, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice) => {
@@ -4027,8 +4027,8 @@ function createPhantasmBoss2(): enemyInfo {
 };
 
 function createPhantasmBoss3(): enemyInfo {
-    const hpBase = 2300;
-    const hpGrowth = 1150;
+    const hpBase = 1800;
+    const hpGrowth = 800;
 
     return new enemyInfo("Mintjest", "Human", "The Sugar-Spun Pierrot", "F", true, { mana: 1000, mg: 20 }, {}, {}, [], ["https://res.cloudinary.com/z8ygeb38/image/upload/v1797130632/Mintjest.png"], [], 2,
         new skillInfo(0, 50, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice) => {
@@ -4102,8 +4102,8 @@ function createPhantasmBoss3(): enemyInfo {
 };
 
 function createPhantasmBoss4(): enemyInfo {
-    const hpBase = 2300;
-    const hpGrowth = 1150;
+    const hpBase = 1800;
+    const hpGrowth = 800;
 
     return new enemyInfo("Tattergeist", "Ragdoll", "The Fiend of Curses", "F", true, { mana: 1000, mg: 20 }, {}, {}, [], ["https://res.cloudinary.com/z8ygeb38/image/upload/v1797130631/Tatterguise.png"], [], 3,
         new skillInfo(0, 9999, async () => AbilityResponse.FAILURE, async (myStats, eStats, mybuff, ebuff, char, enemy, matchStats, notice) => {

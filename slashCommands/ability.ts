@@ -194,8 +194,9 @@ const exportCommand: SlashCommand = {
             showChars.push("");
         }
 
-        // Add enemies to the display if not searching for specific character
-        if (!isEnemy && !choice) {
+        // Add enemies to the display if not searching for a specific character
+        // and no filter is applied — filtered lists show characters only
+        if (!isEnemy && !choice && !filter) {
             showChars.push("**Enemies**");
             for (const enemy of enemies) {
                 showChars.push(`> ${enemy.name}`);

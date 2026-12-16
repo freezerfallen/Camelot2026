@@ -408,6 +408,7 @@ export interface UserSchema {
     lastpull: Date | null;
     pullreminder: number;
     votereminder: number;
+    expeditionreminder: number;
     items: Record<string, number>;
     skins: number[];
     hpbars: number[];

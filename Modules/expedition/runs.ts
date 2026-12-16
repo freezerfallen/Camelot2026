@@ -83,6 +83,7 @@ import {
     type ExpeditionLootEvent,
 } from "./expeditionAbilities";
 import { busyCharacterIds, getExpeditionState, getManualLock, manualRunsRemaining, withExpeditionAccount, withStartLock } from "./state";
+import { scheduleExpeditionReminder } from "./reminders";
 
 // ---------------------------------------------------------------------------
 // Shared reward helpers
@@ -246,6 +247,10 @@ export async function startDispatchInLock(userId: string, client: Client, areaId
     });
 
     client.userCache.delete(userId);
+
+    // DM the player when the dispatch returns, if they opted in via /reminder.
+    if (user.expeditionreminder) scheduleExpeditionReminder(client, userId, readyAt);
+
     return { readyAt };
 }
 

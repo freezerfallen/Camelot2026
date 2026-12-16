@@ -4,20 +4,6 @@ import { timeUntilMidnight } from "../Modules/functions";
 import { SlashCommand } from "../types";
 import { getUserSchema, getGuildSchema, getExpeditionUserSchema } from "../Modules/queries";
 import { getExpeditionState } from "../Modules/expedition/state";
-import { Client } from "discord.js";
-
-/** Resolved once per process so `/cd` can link to the expedition dashboard. */
-let expeditionMention: string | undefined;
-
-async function getExpeditionMention(client: Client): Promise<string> {
-    if (expeditionMention) return expeditionMention;
-    try {
-        const commands = await client.application?.commands.fetch();
-        const id = commands?.find((command) => command.name === "expedition")?.id;
-        if (id) expeditionMention = `</expedition:${id}>`;
-    } catch { };
-    return expeditionMention ?? "`/expedition`";
-};
 
 const exportCommand: SlashCommand = {
     name: 'cd',
@@ -46,7 +32,7 @@ const exportCommand: SlashCommand = {
         let weeklymsg = `\`locked\` => see </premium:1011293280702578691>`;
         let dailyquest = `Your quests are ready! => </quests:1087099255652622433>`;
         let vote = `You can [vote](<https://rank.top/bot/camelot/vote>) now! => </vote:1010546185792135198>`;
-        let expedition = `Ready => ${await getExpeditionMention(interaction.client)}`;
+        let expedition = `Ready => </expedition view:1582058784514244820>`;
         let survey = author.schema.discovered_via ? "" : `\n**Survey**: You can take a survey now! => </survey:1433782177979437108>`;
 
         if (stats.premium) {

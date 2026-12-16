@@ -4,6 +4,7 @@ import { BotHandler } from "../types";
 import { getActiveAuctions, loadPullResets, loadRanking, updateUsersAndCache } from "../Modules/queries";
 import { getDetailedStats, pullsToResetList, RoK, sleep } from "../Modules/functions";
 import { activeAuctions } from "../Modules/components";
+import { restoreExpeditionReminders } from "../Modules/expedition/reminders";
 
 async function indexRanking() {
     let pass = 0, batchSize = 500;
@@ -66,6 +67,9 @@ const handler: BotHandler = {
                 }, Math.max(0, pullTimer + user.lastpull.getTime() - Date.now()));
             };
         };
+
+        // Load Expedition Reminders
+        void restoreExpeditionReminders(client);
 
         // Load Ranking
         indexRanking();

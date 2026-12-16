@@ -93,8 +93,8 @@ export const eventCategories = phantasmagoriaBosses.map((boss, index) => ({
 export const eventQuests: eventQuestInfo[] = [];
 
 // Every event boss offers the same strategy pool (4-16). Each strategy has a chain of
-// four phase milestones; the phase-130 milestone drops that boss's exclusive loot.
-export const EVENT_QUEST_PHASES = [20, 50, 130, 180] as const;
+// four phase milestones; the phase-80 milestone drops that boss's exclusive loot.
+export const EVENT_QUEST_PHASES = [20, 50, 80, 120] as const;
 
 const eventStrategyIds = phantasmaStrategies
     .filter((strategy) => strategy.id >= 4 && strategy.id <= 16)
