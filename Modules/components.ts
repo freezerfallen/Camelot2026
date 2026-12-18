@@ -27,11 +27,30 @@ export const cowSettings = (() => {
     };
 })();
 
+export const PAGE_JUMP_ID = 'ignore_defer_page_jump';
+
 export const PageRow = new ActionRowBuilder<ButtonBuilder>()
     .addComponents(
         new ButtonBuilder()
             .setCustomId('prev')
             .setEmoji('⏪')
+            .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+            .setCustomId('next')
+            .setEmoji('⏩')
+            .setStyle(ButtonStyle.Secondary),
+    );
+
+/** Pagination row with a page-jump button between prev and next. */
+export const PageJumpRow = new ActionRowBuilder<ButtonBuilder>()
+    .addComponents(
+        new ButtonBuilder()
+            .setCustomId('prev')
+            .setEmoji('⏪')
+            .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+            .setCustomId(PAGE_JUMP_ID)
+            .setEmoji('🔢')
             .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
             .setCustomId('next')

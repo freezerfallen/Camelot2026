@@ -1,9 +1,9 @@
-import { collectComponentUpdates } from "../Modules/buttonInteractions";
+import { collectComponentUpdates, promptPageJump } from "../Modules/buttonInteractions";
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ComponentType, ButtonStyle } from "discord.js";
 import { armorInfo, chestInfo, entryInfo, fishInfo, itemInfo, items, lootInfo, ringInfo, runeInfo, weaponInfo } from "../Modules/items";
 import { searchItem, showPage, customEmojis, getAscensionMaterial, getItemLevel, getRingSlotsTotal } from "../Modules/functions";
 import { getExtremeItemConfig } from "../Modules/extremeWeaponDrops";
-import { PageRow, OfferRow } from "../Modules/components";
+import { PAGE_JUMP_ID, PageJumpRow, OfferRow } from "../Modules/components";
 import { characters } from "../Modules/chars";
 import { ItemCategory, ItemRarity, ItemType, SlashCommand } from "../types";
 import { applyWeaponUpgrade, ascendRingWithDuplicate, getUserSchema, getWeaponCount, getWeaponDupeSchemas, getWeaponSchema, getWeaponSchemas, updateUsersAndCache, updateWeapons } from "../Modules/queries";
@@ -207,7 +207,7 @@ const exportCommand: SlashCommand = {
                         Embed.setDescription(`**Grade**: ${fItem.gradeEmote}\n**Type**: ${fItem.type[0].toUpperCase() + fItem.type.slice(1)}${fItem.active ? ` (replaces active)` : ""}${fItem.passive ? ` (replaces passive)` : ""}${fItem.party ? ` (replaces party)` : ""}\n**Obtain**: ${fItem.obtain.length ? fItem.obtain.join(", ") : "None"}\n\n**Abilities**\n${fItem.buffdesc}`);
                         Embeds.push(Embed);
                     } else if (fItem instanceof fishInfo) {
-                        Embed.setDescription(`**Grade**: ${fItem.gradeEmote}\n**Type**: ${fItem.type[0].toUpperCase() + fItem.type.slice(1)}\n**Obtain**: ${fItem.obtain.length ? fItem.obtain.join(", ") : "None"}`);
+                        Embed.setDescription(`**Grade**: ${fItem.gradeEmote}\n**Type**: ${fItem.type[0].toUpperCase() + fItem.type.slice(1)}\n**Obtain**: ${fItem.obtain.length ? fItem.obtain.join(", ") : "None"}${fItem.desc ? `\n\n>>> ${fItem.desc}` : ""}`);
                         Embeds.push(Embed);
                     } else if (fItem instanceof chestInfo) {
                         Embed.setDescription(`**Grade**: ${fItem.gradeEmote}\n**Type**: ${fItem.type[0].toUpperCase() + fItem.type.slice(1)}\n**Obtain**: ${fItem.obtain.length ? fItem.obtain.join(", ") : "None"}\n**Drops**: ${fItem.drops}\n\n**Drop Rates**:\n${Object.entries(fItem.droprates).map((e) => `${gradeBar[e[0] as ItemRarity]} ➜ **${e[1]}**% per drop / **${Math.round((1 - Math.pow((100 - e[1]) / 100, fItem.drops)) * 10000) / 100}**% per chest`).join("\n")}`);
@@ -222,19 +222,28 @@ const exportCommand: SlashCommand = {
 
             let currPage = 1;
             if (Embeds.length === 1) return interaction.reply({ embeds: [Embeds[currPage - 1]] });
-            return interaction.reply({ embeds: [Embeds[currPage - 1]], components: [PageRow] }).then(msg => {
-                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id, componentType: ComponentType.Button, time: 90000 });
+
+            const renderPage = async (nextPage: number) => {
+                currPage = nextPage;
+                await interaction.editReply({ embeds: [Embeds[currPage - 1]], components: [PageJumpRow] });
+            };
+
+            return interaction.reply({ embeds: [Embeds[currPage - 1]], components: [PageJumpRow] }).then(msg => {
+                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
                 collectComponentUpdates(collector, async r => {
-                    if (r.customId === "prev") {
-                        if (currPage > 1) currPage--;
-                        else currPage = Embeds.length;
-                    } else {
-                        if (currPage < Embeds.length) currPage++;
-                        else currPage = 1;
-                    };
+                    const nextPage = r.customId === "prev"
+                        ? (currPage > 1 ? currPage - 1 : Embeds.length)
+                        : (currPage < Embeds.length ? currPage + 1 : 1);
 
-                    await interaction.editReply({ embeds: [Embeds[currPage - 1]] });
+                    await renderPage(nextPage);
+                });
+
+                const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+                jumpCollector.on('collect', (r) => {
+                    void promptPageJump(r, Embeds.length)
+                        .then(page => page === null ? undefined : renderPage(page))
+                        .catch(error => console.error('Failed to jump to page:', error));
                 });
             });
         };
@@ -275,23 +284,32 @@ const exportCommand: SlashCommand = {
                 .setDescription("Use `/item info <name or ID>` for more information" + desc)
                 .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
             if (pagesTotal === 1) return interaction.reply({ embeds: [Embed] });
-            return interaction.reply({ embeds: [Embed], components: [PageRow] }).then(msg => {
-                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id, componentType: ComponentType.Button, time: 90000 });
+
+            const renderPage = async (nextPage: number) => {
+                currPage = nextPage;
+                showItems = showPage(currPage, itemsR, elementsPerPage);
+                desc = itemsToShow(showItems);
+
+                Embed.setDescription("Use `/item info <name or ID>` for more information" + desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+                await interaction.editReply({ embeds: [Embed], components: [PageJumpRow] });
+            };
+
+            return interaction.reply({ embeds: [Embed], components: [PageJumpRow] }).then(msg => {
+                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
                 collectComponentUpdates(collector, async r => {
-                    if (r.customId === "prev") {
-                        if (currPage > 1) currPage--;
-                        else currPage = pagesTotal;
-                    } else {
-                        if (currPage < pagesTotal) currPage++;
-                        else currPage = 1;
-                    };
+                    const nextPage = r.customId === "prev"
+                        ? (currPage > 1 ? currPage - 1 : pagesTotal)
+                        : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                    showItems = showPage(currPage, itemsR, elementsPerPage);
-                    desc = itemsToShow(showItems);
+                    await renderPage(nextPage);
+                });
 
-                    Embed.setDescription("Use `/item info <name or ID>` for more information" + desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
-                    await interaction.editReply({ embeds: [Embed], components: [PageRow] });
+                const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+                jumpCollector.on('collect', (r) => {
+                    void promptPageJump(r, pagesTotal)
+                        .then(page => page === null ? undefined : renderPage(page))
+                        .catch(error => console.error('Failed to jump to page:', error));
                 });
             });
         };
@@ -1085,24 +1103,33 @@ const exportCommand: SlashCommand = {
                 .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
 
             if (pagesTotal === 1) return interaction.editReply({ embeds: [Embed] });
-            return interaction.editReply({ embeds: [Embed], components: [PageRow] }).then(msg => {
-                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id, componentType: ComponentType.Button, time: 90000 });
+
+            const renderPage = async (nextPage: number) => {
+                currPage = nextPage;
+                showItems = showPage(currPage, entryItems, elementsPerPage);
+                desc = "\n\n<:mythical1:1041726768530329690><:mythical2:1041726767188168724><:mythical3:1041726765577556039><:mythical4:1041726763862065162>\n";
+                desc += showItems.map(formatEntryItem).join("\n");
+
+                Embed.setDescription(desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+                await interaction.editReply({ embeds: [Embed], components: [PageJumpRow] });
+            };
+
+            return interaction.editReply({ embeds: [Embed], components: [PageJumpRow] }).then(msg => {
+                const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
                 collectComponentUpdates(collector, async r => {
-                    if (r.customId === "prev") {
-                        if (currPage > 1) currPage--;
-                        else currPage = pagesTotal;
-                    } else {
-                        if (currPage < pagesTotal) currPage++;
-                        else currPage = 1;
-                    };
+                    const nextPage = r.customId === "prev"
+                        ? (currPage > 1 ? currPage - 1 : pagesTotal)
+                        : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                    showItems = showPage(currPage, entryItems, elementsPerPage);
-                    desc = "\n\n<:mythical1:1041726768530329690><:mythical2:1041726767188168724><:mythical3:1041726765577556039><:mythical4:1041726763862065162>\n";
-                    desc += showItems.map(formatEntryItem).join("\n");
+                    await renderPage(nextPage);
+                });
 
-                    Embed.setDescription(desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
-                    await interaction.editReply({ embeds: [Embed], components: [PageRow] });
+                const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+                jumpCollector.on('collect', (r) => {
+                    void promptPageJump(r, pagesTotal)
+                        .then(page => page === null ? undefined : renderPage(page))
+                        .catch(error => console.error('Failed to jump to page:', error));
                 });
             });
         };

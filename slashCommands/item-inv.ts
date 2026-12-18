@@ -1,10 +1,10 @@
 import { deferCommand, editCommandReply } from "../Modules/interactionResponses";
-import { collectButtonUpdates } from "../Modules/buttonInteractions";
+import { collectButtonUpdates, promptPageJump } from "../Modules/buttonInteractions";
 import { EmbedBuilder, ComponentType } from "discord.js";
 import { characters } from "../Modules/chars";
 import { armorInfo, items, ringInfo, runeInfo, weaponInfo } from "../Modules/items";
 import { showPage, getItemLevel, customEmojis } from "../Modules/functions";
-import { PageRow } from "../Modules/components";
+import { PAGE_JUMP_ID, PageJumpRow } from "../Modules/components";
 import { ItemRarity, SlashCommand, WeaponSchema } from '../types';
 import { getOwnedCharacterIds, getUserSchema, getUserWeapons } from '../Modules/queries';
 
@@ -181,7 +181,17 @@ const exportCommand: SlashCommand = {
                 .setDescription(desc)
                 .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
             if (pagesTotal === 1) return editCommandReply(interaction, { embeds: [Embed] });
-            return editCommandReply(interaction, { embeds: [Embed], components: [PageRow] }).then(msg => {
+
+            const renderPage = async (nextPage: number) => {
+                currPage = nextPage;
+                showItems = showPage(currPage, itemsR, elementsPerPage);
+                desc = itemsToShow(showItems);
+
+                Embed.setDescription(desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+                await editCommandReply(interaction, { embeds: [Embed], components: [PageJumpRow] });
+            };
+
+            return editCommandReply(interaction, { embeds: [Embed], components: [PageJumpRow] }).then(msg => {
                 const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
                 collectButtonUpdates(collector, async r => {
@@ -189,12 +199,14 @@ const exportCommand: SlashCommand = {
                         ? (currPage > 1 ? currPage - 1 : pagesTotal)
                         : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                    showItems = showPage(nextPage, itemsR, elementsPerPage);
-                    desc = itemsToShow(showItems);
+                    await renderPage(nextPage);
+                });
 
-                    Embed.setDescription(desc).setFooter({ text: `Page ${nextPage}/${pagesTotal}` });
-                    await editCommandReply(interaction, { embeds: [Embed], components: [PageRow] });
-                    currPage = nextPage;
+                const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+                jumpCollector.on('collect', (r) => {
+                    void promptPageJump(r, pagesTotal)
+                        .then(page => page === null ? undefined : renderPage(page))
+                        .catch(error => console.error('Failed to jump to page:', error));
                 });
             });
         };
@@ -230,7 +242,17 @@ const exportCommand: SlashCommand = {
                 .setDescription(desc)
                 .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
             if (pagesTotal === 1) return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedRunePage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed] });
-            return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedRunePage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageRow] }).then(msg => {
+
+            const renderPage = async (nextPage: number) => {
+                currPage = nextPage;
+                showItems = showPage(currPage, itemsR, elementsPerPage);
+                desc = itemsToShow(showItems);
+
+                Embed.setDescription(desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+                await editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedRunePage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageJumpRow] });
+            };
+
+            return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedRunePage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageJumpRow] }).then(msg => {
                 const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
                 collectButtonUpdates(collector, async r => {
@@ -238,12 +260,14 @@ const exportCommand: SlashCommand = {
                         ? (currPage > 1 ? currPage - 1 : pagesTotal)
                         : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                    showItems = showPage(nextPage, itemsR, elementsPerPage);
-                    desc = itemsToShow(showItems);
+                    await renderPage(nextPage);
+                });
 
-                    Embed.setDescription(desc).setFooter({ text: `Page ${nextPage}/${pagesTotal}` });
-                    await editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedRunePage(itemsR[nextPage - 1]).setFooter({ text: `Page ${nextPage}/${pagesTotal}` }) : Embed], components: [PageRow] });
-                    currPage = nextPage;
+                const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+                jumpCollector.on('collect', (r) => {
+                    void promptPageJump(r, pagesTotal)
+                        .then(page => page === null ? undefined : renderPage(page))
+                        .catch(error => console.error('Failed to jump to page:', error));
                 });
             });
         };
@@ -292,7 +316,17 @@ const exportCommand: SlashCommand = {
             .setDescription(desc)
             .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
         if (pagesTotal === 1) return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedPage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed] });
-        return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedPage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageRow] }).then(msg => {
+
+        const renderPage = async (nextPage: number) => {
+            currPage = nextPage;
+            showItems = showPage(currPage, itemsR, elementsPerPage);
+            desc = itemsToShow(showItems, "weapon", stats.itemlock);
+
+            Embed.setDescription(desc).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+            await editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedPage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageJumpRow] });
+        };
+
+        return editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedPage(itemsR[currPage - 1]).setFooter({ text: `Page ${currPage}/${pagesTotal}` }) : Embed], components: [PageJumpRow] }).then(msg => {
             const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
             collectButtonUpdates(collector, async r => {
@@ -300,12 +334,14 @@ const exportCommand: SlashCommand = {
                     ? (currPage > 1 ? currPage - 1 : pagesTotal)
                     : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                showItems = showPage(nextPage, itemsR, elementsPerPage);
-                desc = itemsToShow(showItems, "weapon", stats.itemlock);
+                await renderPage(nextPage);
+            });
 
-                Embed.setDescription(desc).setFooter({ text: `Page ${nextPage}/${pagesTotal}` });
-                await editCommandReply(interaction, { embeds: [flag === "detailed" ? detailedPage(itemsR[nextPage - 1]).setFooter({ text: `Page ${nextPage}/${pagesTotal}` }) : Embed], components: [PageRow] });
-                currPage = nextPage;
+            const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+            jumpCollector.on('collect', (r) => {
+                void promptPageJump(r, pagesTotal)
+                    .then(page => page === null ? undefined : renderPage(page))
+                    .catch(error => console.error('Failed to jump to page:', error));
             });
         });
     },

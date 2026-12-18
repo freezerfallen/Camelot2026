@@ -2,6 +2,7 @@ import { once } from "events";
 import { Client, Events } from "discord.js";
 import { databaseReady } from "../../postgres";
 import { getExpeditionUserSchema, loadExpeditionReminders } from "../queries";
+import { EXPEDITION_REMINDER_MODE } from "./core";
 import { getArea } from "./areas";
 import { getExpeditionState } from "./state";
 
@@ -11,8 +12,8 @@ const reminderTimers = new Map<string, NodeJS.Timeout>();
 const sendExpeditionReminder = async (client: Client, userId: string): Promise<void> => {
     if (!client.isReady()) await once(client, Events.ClientReady);
 
-    // Re-check the opt-in flag and the dispatch: the user may have disabled
-    // reminders or lost the dispatch while the timer was pending.
+    // Re-check the reminder mode and the dispatch: the user may have changed
+    // either while the timer was pending.
     const user = await getExpeditionUserSchema(userId);
     if (!user?.expeditionreminder) return;
     const dispatch = getExpeditionState(user).dispatch;
@@ -24,6 +25,21 @@ const sendExpeditionReminder = async (client: Client, userId: string): Promise<v
 
     const areaName = getArea(dispatch.areaId)?.name ?? "an unknown area";
     const dmUser = await client.users.fetch(userId);
+
+    // Ping mode announces in the channel the dispatch was started from, falling
+    // back to a DM when the channel is gone or the bot cannot send there.
+    if (user.expeditionreminder === EXPEDITION_REMINDER_MODE.ping && dispatch.channelId) {
+        try {
+            const channel = await client.channels.fetch(dispatch.channelId);
+            if (channel?.isSendable()) {
+                await channel.send(`${dmUser} Your expedition to **${areaName}** has returned! Claim the rewards with \`/expedition\``);
+                return;
+            };
+        } catch {
+            // Channel unavailable: fall through to the DM fallback.
+        };
+    };
+
     await dmUser.send(
         `Your expedition to **${areaName}** has returned!\n` +
         `You can claim the rewards with \`/expedition\`\n` +

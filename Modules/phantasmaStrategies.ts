@@ -726,7 +726,7 @@ export const phantasmaStrategies: PhantasmaStrategy[] = [
 
         return AbilityResponse.SUCCESS;
     }),
-    new PhantasmaStrategy(12, "Regressive Rime", "Frost hits deal **50%** more damage (and apply 1x Frost by default). So long the enemy has Frost, they have **-50%** critical rate and dodge rate. Every frost hit grants **3** energy (<a:energy:1511169619086409829>).", "At 200 <a:energy:1511169619086409829>, hails a *snowstorm* this round. You may carry an umbrella or dance, depending on whether you next use **ATK** or **STRATEGY (SKIP)** again. **Umbrella**: Freezes the enemy for **1** round and deals **100%** damage. **Dance**: Deals **4** hits of **80%** damage and ends with a final hit of **120%** damage. If the phase changed by the end of the attacks, deals **2** additional hits of **80%** damage. (Timeout false)", "❄️", async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
+    new PhantasmaStrategy(12, "Regressive Rime", "Frost hits deal **50%** more damage (and apply 1x Frost by default). So long the enemy has Frost, they have **-50%** critical rate and dodge rate. Every frost hit grants **20** energy (<a:energy:1511169619086409829>).", "At 200 <a:energy:1511169619086409829>, hails a *snowstorm* this round. You may carry an umbrella or dance, depending on whether you next use **ATK** or **STRATEGY (SKIP)** again. **Umbrella**: Freezes the enemy for **1** round and deals **100%** damage. **Dance**: Deals **4** hits of **80%** damage and ends with a final hit of **120%** damage. If the phase changed by the end of the attacks, deals **2** additional hits of **80%** damage. (Timeout false)", "❄️", async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
         myStats.frostbonus ??= 0;
         myStats.frostbonus += 0.5;
         eStats.frost ??= 0;
@@ -748,7 +748,7 @@ export const phantasmaStrategies: PhantasmaStrategy[] = [
 
         matchStats.on("attack", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }: any) => {
             if (caster === myStats && target === eStats && options.element === 1) {
-                myStats.energy = Math.min(myStats.energy + 3, 200);
+                myStats.energy = Math.min(myStats.energy + 20, 200);
             };
         });
 

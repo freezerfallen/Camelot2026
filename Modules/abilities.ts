@@ -377,7 +377,10 @@ export const abilities: Record<number, Ability> = {
                 if (caster === myStats) {
 
                     if (myStats.yoimiyaFlames < 20) myStats.yoimiyaFlames++;
-                    if (myStats.yoimiyaFlames >= 3) myStats.atk += Math.floor(myStats.atk * 0.225);
+                    if (myStats.yoimiyaFlames >= 3 && myStats.yoimiyaAtkBuffRound !== matchStats.round) {
+                        myStats.yoimiyaAtkBuffRound = matchStats.round;
+                        myStats.atk += Math.floor(myStats.atk * 0.225);
+                    };
 
                     // Deals additional 12.5% ATK damage for 2 rounds each timee
                     if (items[myStats.weapon]?.type === "bow") {
@@ -1098,13 +1101,19 @@ export const abilities: Record<number, Ability> = {
                 myStats.hp = 1;
                 dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `🌠 **${char.name}** used Meteor Jam! He`, { atkMultiplier: 2.4 });
                 // ATK buffs (Doubled effectiveness)
-                mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * 0.2), 2));
-                myStats.atk += Math.floor(myStats.atk * 0.2);
+                if (this.atkBuffRound !== matchStats.round) {
+                    this.atkBuffRound = matchStats.round;
+                    mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * 0.2), 2));
+                    myStats.atk += Math.floor(myStats.atk * 0.2);
+                };
             } else {
                 dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `🏀 **${char.name}** slammed the shot! He`, { atkMultiplier: 1.2 });
                 // ATK buffs
-                myStats.atk += Math.floor(myStats.atk * 0.1);
-                mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * 0.1), 2));
+                if (this.atkBuffRound !== matchStats.round) {
+                    this.atkBuffRound = matchStats.round;
+                    myStats.atk += Math.floor(myStats.atk * 0.1);
+                    mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * 0.1), 2));
+                };
             };
 
             return AbilityResponse.SUCCESS;
@@ -1713,21 +1722,27 @@ export const abilities: Record<number, Ability> = {
                 dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `✨ **${char.name}** used Getsuga Tensho! He`, { atkMultiplier: 1.2, magicDamage: true });
             } else if (myStats.sm < 75) {
                 myStats.sm -= 25;
-                myStats.def = Math.floor(myStats.def * 1.1);
-                myStats.atk = Math.floor(myStats.atk * 1.3);
-                myStats.md = Math.floor(myStats.md * 1.3);
-                mybuff.def.push(new buffInfo("*", 1.1, 4));
-                mybuff.atk.push(new buffInfo("*", 1.3, 4));
-                mybuff.md.push(new buffInfo("*", 1.3, 4));
+                if (this.stageBuffRound !== matchStats.round) {
+                    this.stageBuffRound = matchStats.round;
+                    myStats.def = Math.floor(myStats.def * 1.1);
+                    myStats.atk = Math.floor(myStats.atk * 1.3);
+                    myStats.md = Math.floor(myStats.md * 1.3);
+                    mybuff.def.push(new buffInfo("*", 1.1, 4));
+                    mybuff.atk.push(new buffInfo("*", 1.3, 4));
+                    mybuff.md.push(new buffInfo("*", 1.3, 4));
+                };
                 notice.push(`\n✨ **${char.name}** used his Bankai! Increased his ATK and MD by **30%** and DEF by **10%** for 4 rounds.`);
             } else if (myStats.sm < 100) {
                 myStats.sm -= 50;
-                myStats.def = Math.floor(myStats.def * 0.8);
-                myStats.atk *= 2;
-                myStats.md *= 2;
-                mybuff.def.push(new buffInfo("*", 0.8, 3));
-                mybuff.atk.push(new buffInfo("*", 2, 3));
-                mybuff.md.push(new buffInfo("*", 2, 3));
+                if (this.stageBuffRound !== matchStats.round) {
+                    this.stageBuffRound = matchStats.round;
+                    myStats.def = Math.floor(myStats.def * 0.8);
+                    myStats.atk *= 2;
+                    myStats.md *= 2;
+                    mybuff.def.push(new buffInfo("*", 0.8, 3));
+                    mybuff.atk.push(new buffInfo("*", 2, 3));
+                    mybuff.md.push(new buffInfo("*", 2, 3));
+                };
                 notice.push(`\n✨ **${char.name}** used King of Hell! Doubled his ATK and MD but decreased DEF by **20%** for 3 rounds.`);
             } else {
                 // if (this.usedFinal) {
@@ -8512,7 +8527,10 @@ export const abilities: Record<number, Ability> = {
                         myStats.putDamageOnHold = 0.24;
                     } else {
                         // Operation STRIX - Twilight
-                        myStats.atk += Math.floor(myStats.atk * 0.01 * Math.min(Math.floor((100 - eStats.stability) / 2), 28));
+                        if (myStats.loidStrixBuffRound !== matchStats.round) {
+                            myStats.loidStrixBuffRound = matchStats.round;
+                            myStats.atk += Math.floor(myStats.atk * 0.01 * Math.min(Math.floor((100 - eStats.stability) / 2), 28));
+                        };
                         if (eStats.stability > 0) {
                             // Enhanced ATK (I)
                             dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `<:loidATK2:1446881024020840592> Anya... **${char.name}**`, { atkMultiplier: 1.4, dodge: 0 });
@@ -9898,11 +9916,14 @@ export const abilities: Record<number, Ability> = {
                         let dmg = dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `❄️ **${char.name}**`, { atkMultiplier: 2.5, magicDamage: true, element: 1 });
                         if (dmg) {
                             // Reduce enemy's ATK & MD by 25% for 2 rounds: the rest of the current round, plus the following one
-                            eStats.atk -= Math.floor(eStats.atk * 0.25);
-                            ebuff.atk.push(new buffInfo("*", 0.75, 1));
-                            eStats.md -= Math.floor(eStats.md * 0.25);
-                            ebuff.md.push(new buffInfo("*", 0.75, 1));
-                            notice.push(`\n❄️ **${enemy.name}**'s ATK & MD were lowered by **25%** for **2** rounds!`);
+                            if (this.stage2ShredRound !== matchStats.round) {
+                                this.stage2ShredRound = matchStats.round;
+                                eStats.atk -= Math.floor(eStats.atk * 0.25);
+                                ebuff.atk.push(new buffInfo("*", 0.75, 1));
+                                eStats.md -= Math.floor(eStats.md * 0.25);
+                                ebuff.md.push(new buffInfo("*", 0.75, 1));
+                                notice.push(`\n❄️ **${enemy.name}**'s ATK & MD were lowered by **25%** for **2** rounds!`);
+                            };
                         };
                         this.stage = 2;
                         break;
@@ -9911,8 +9932,11 @@ export const abilities: Record<number, Ability> = {
                         // Stage 3: Deals 300% frost damage, permanently increasing own damage against frozen enemies by 2%
                         dealDamage(eStats, myStats, ebuff, mybuff, matchStats, notice, `❄️ **${char.name}**`, { atkMultiplier: 3, magicDamage: true, element: 1 });
                         // Permanently increases own damage against frozen enemies by 2%
-                        myStats.frozenbonus = (myStats.frozenbonus ?? 0) + 0.02;
-                        notice.push(`\n❄️ **${char.name}** permanently deals **+2%** dmg against frozen enemies (Total: **${Math.round((myStats.frozenbonus ?? 0) * 100)}%**)`);
+                        if (this.frozenBonusRound !== matchStats.round) {
+                            this.frozenBonusRound = matchStats.round;
+                            myStats.frozenbonus = (myStats.frozenbonus ?? 0) + 0.02;
+                            notice.push(`\n❄️ **${char.name}** permanently deals **+2%** dmg against frozen enemies (Total: **${Math.round((myStats.frozenbonus ?? 0) * 100)}%**)`);
+                        };
                         this.stage = 0;
                         break;
                     };

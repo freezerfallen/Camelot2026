@@ -1,9 +1,9 @@
-import { collectComponentUpdates } from "../Modules/buttonInteractions";
+import { collectComponentUpdates, promptPageJump } from "../Modules/buttonInteractions";
 import { EmbedBuilder, ComponentType } from "discord.js";
 import charInfo, { characters } from "../Modules/chars";
 import { abilities } from "../Modules/abilities";
 import { showPage, getSingleRefinement, rarityEmoji } from "../Modules/functions";
-import { PageRow } from "../Modules/components";
+import { PAGE_JUMP_ID, PageJumpRow } from "../Modules/components";
 import { CompactUserSchema, SlashCommand } from '../types';
 import { getCharacterSchemasOfUser, getUserSchema } from '../Modules/queries';
 
@@ -124,22 +124,31 @@ const exportCommand: SlashCommand = {
             .setDescription(formatPage(showChars, sort, invd, stats))
             .setFooter({ text: `Page ${currPage}/${pagesTotal}` });
         if (pagesTotal === 1) return interaction.reply({ embeds: [Embed], ephemeral: ephemeral === "true" });
-        return interaction.reply({ embeds: [Embed], components: [PageRow], ephemeral: ephemeral === "true" }).then(msg => {
-            const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id, componentType: ComponentType.Button, time: 90000 });
+
+        const renderPage = async (nextPage: number) => {
+            currPage = nextPage;
+            showChars = [showPage(currPage, chars), showPage(currPage, charNames)];
+
+            Embed.setDescription(formatPage(showChars, sort, invd, stats)).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
+            await interaction.editReply({ embeds: [Embed], components: [PageJumpRow] });
+        };
+
+        return interaction.reply({ embeds: [Embed], components: [PageJumpRow], ephemeral: ephemeral === "true" }).then(msg => {
+            const collector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && ["prev", "next"].includes(r.customId), componentType: ComponentType.Button, time: 90000 });
 
             collectComponentUpdates(collector, async r => {
-                if (r.customId === "prev") {
-                    if (currPage > 1) currPage--;
-                    else currPage = pagesTotal;
-                } else {
-                    if (currPage < pagesTotal) currPage++;
-                    else currPage = 1;
-                };
+                const nextPage = r.customId === "prev"
+                    ? (currPage > 1 ? currPage - 1 : pagesTotal)
+                    : (currPage < pagesTotal ? currPage + 1 : 1);
 
-                showChars = [showPage(currPage, chars), showPage(currPage, charNames)];
+                await renderPage(nextPage);
+            });
 
-                Embed.setDescription(formatPage(showChars, sort, invd, stats)).setFooter({ text: `Page ${currPage}/${pagesTotal}` });
-                await interaction.editReply({ embeds: [Embed] });
+            const jumpCollector = msg.createMessageComponentCollector({ filter: (r) => r.user.id === interaction.user.id && r.customId === PAGE_JUMP_ID, componentType: ComponentType.Button, time: 90000 });
+            jumpCollector.on('collect', (r) => {
+                void promptPageJump(r, pagesTotal)
+                    .then(page => page === null ? undefined : renderPage(page))
+                    .catch(error => console.error('Failed to jump to page:', error));
             });
         });
     },

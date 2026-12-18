@@ -85,21 +85,19 @@ test("large still images are resized to WebP within the display cap", async () =
     assert.ok(thumb.width <= 256 && thumb.height <= 256, `thumb was ${thumb.width}x${thumb.height}`);
 });
 
-test("GIFs keep their animation only below the size threshold", async () => {
+test("GIFs always keep their animation bytes regardless of size", async () => {
     const input = await sharp({
         create: { width: 1200, height: 800, channels: 3, background: { r: 40, g: 200, b: 90 } },
     }).gif().toBuffer();
 
-    const kept = await processBuffer(input, { urlExt: "gif", contentType: "image/gif", gifKeepBytes: 10 * 1024 * 1024 });
-    assert.equal(kept.displayExt, "gif");
-    assert.ok(kept.display.equals(input), "small GIF must stay animated");
+    const result = await processBuffer(input, { urlExt: "gif", contentType: "image/gif" });
+    assert.equal(result.displayExt, "gif");
+    assert.ok(result.display.equals(input), "GIFs must not be flattened or re-encoded");
+    assert.equal(result.normalized, false);
 
-    const staticCopy = await processBuffer(input, { urlExt: "gif", contentType: "image/gif", gifKeepBytes: 0 });
-    assert.equal(staticCopy.displayExt, "webp");
-    const meta = await sharp(staticCopy.display).metadata();
-    assert.equal(meta.format, "webp");
-    assert.equal(meta.pages ?? 1, 1, "heavy GIF becomes a single frame");
-    assert.ok(meta.width <= 1024 && meta.height <= 1024);
+    const thumb = await sharp(result.thumb).metadata();
+    assert.equal(thumb.format, "webp");
+    assert.ok(thumb.width <= 256 && thumb.height <= 256, `thumb was ${thumb.width}x${thumb.height}`);
 });
 
 test("unknown extensions are normalized to WebP", async () => {
@@ -200,6 +198,21 @@ test("cached files resolve to attachment URLs without network access", async () 
     const thumb = await resolveEmbed(url, "thumb", "detail");
     assert.equal(thumb.url, "attachment://detail.webp");
     assert.ok(thumb.file);
+});
+
+test("GIF URLs stay linked and ignore flattened cache entries", async () => {
+    const url = "https://i.ibb.co/testchar/anim.gif";
+    const key = cacheKey(url);
+    fs.mkdirSync(path.join(cacheDir, "display"), { recursive: true });
+    const stale = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: { r: 5, g: 5, b: 5 } },
+    }).webp().toBuffer();
+    fs.writeFileSync(path.join(cacheDir, "display", `${key}.webp`), stale);
+
+    const result = await resolveEmbed(url, "display", "guess");
+    assert.equal(result.url, url);
+    assert.equal(result.file, undefined);
+    assert.equal(await getAttachment(url, "display", "guess"), null);
 });
 
 test("IMAGE_CACHE_ENABLED=0 disables attachments", async () => {

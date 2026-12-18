@@ -37,8 +37,6 @@ export type ProcessBufferOptions = {
     contentType?: string;
     maxPx?: number;
     thumbPx?: number;
-    /** GIFs at or below this size keep their animation. */
-    gifKeepBytes?: number;
     /** Still images above this size (or `maxPx`) are re-encoded. */
     normalizeBytes?: number;
 };
@@ -194,6 +192,15 @@ export function isEnabled(): boolean {
     return envFlag("IMAGE_CACHE_ENABLED", true);
 }
 
+/**
+ * Largest animated GIF attached to Discord. Bigger GIFs fall back to their
+ * source URL so Discord animates them instead of receiving a flattened frame.
+ * The default stays safely under Discord's 10 MB unboosted upload limit.
+ */
+export function gifAttachMaxBytes(): number {
+    return envInt("IMAGE_GIF_ATTACH_MAX_BYTES", 8 * 1024 * 1024);
+}
+
 export function cacheRoot(override?: string): string {
     const configured = override?.trim() || process.env.IMAGE_CACHE_DIR?.trim() || DEFAULT_CACHE_DIR;
     return path.resolve(process.cwd(), configured);
@@ -264,6 +271,10 @@ function extensionFromContentType(contentType: string): string | null {
         case "image/gif": return "gif";
         default: return null;
     }
+}
+
+function isGifUrl(url: string): boolean {
+    return extensionFromUrl(url) === "gif";
 }
 
 function candidateExtensions(url: string): string[] {
@@ -365,6 +376,9 @@ export async function getAttachment(
     name: string,
 ): Promise<AttachmentBuilder | null> {
     if (!isEnabled() || !url) return null;
+    // GIFs are never served from the warm cache: it only holds flattened frames
+    // that would kill the animation. They go through the direct/link paths below.
+    if (isGifUrl(url)) return null;
     const cached = await getCached(url);
     return cached ? buildAttachment(cached, variant, name) : null;
 }
@@ -380,6 +394,10 @@ export async function resolveEmbed(
     name: string,
 ): Promise<{ url: string; file?: AttachmentBuilder; }> {
     if (!url || !isEnabled()) return { url };
+
+    // Remote GIFs stay animated only when linked straight from their source.
+    // Never replace them with a cached single-frame attachment.
+    if (isGifUrl(url)) return { url };
 
     try {
         const file = await getAttachment(url, variant, name);
@@ -416,19 +434,42 @@ export async function resolveEmbedLocal(
     variant: ImageVariant,
     name: string,
 ): Promise<{ url: string; file?: AttachmentBuilder; }> {
+    const gifLimit = gifAttachMaxBytes();
+
     if (localPath) {
-        let processed = localProcessedCache.get(localPath);
-        if (!processed) {
+        let processed: ProcessedImage | undefined;
+
+        // Oversized GIFs are linked from their source URL instead: Discord animates
+        // those, while a local upload would exceed the attachment limit.
+        let oversizedGif = false;
+        if (isGifUrl(url)) {
             try {
-                const buffer = await fs.promises.readFile(localPath);
-                processed = await processBuffer(buffer, { urlExt: extensionFromUrl(url) });
-                if (localProcessedCache.size >= LOCAL_PROCESSED_CACHE_MAX) {
-                    const oldest = localProcessedCache.keys().next().value;
-                    if (oldest !== undefined) localProcessedCache.delete(oldest);
-                }
-                localProcessedCache.set(localPath, processed);
+                const stat = await fs.promises.stat(localPath);
+                oversizedGif = stat.size > gifLimit;
             } catch {
-                // Missing or unreadable local file: use the remote path below.
+                // Missing local file: the remote fallback below handles it.
+            }
+        }
+
+        if (!oversizedGif) {
+            processed = localProcessedCache.get(localPath);
+            if (!processed) {
+                try {
+                    const buffer = await fs.promises.readFile(localPath);
+                    const result = await processBuffer(buffer, { urlExt: extensionFromUrl(url) });
+                    if (result.displayExt === "gif" && result.display.byteLength > gifLimit) {
+                        processed = undefined;
+                    } else {
+                        processed = result;
+                        if (localProcessedCache.size >= LOCAL_PROCESSED_CACHE_MAX) {
+                            const oldest = localProcessedCache.keys().next().value;
+                            if (oldest !== undefined) localProcessedCache.delete(oldest);
+                        }
+                        localProcessedCache.set(localPath, processed);
+                    }
+                } catch {
+                    // Missing or unreadable local file: use the remote path below.
+                }
             }
         }
 
@@ -517,14 +558,14 @@ function isGifBuffer(buffer: Buffer, contentType: string): boolean {
 
 /**
  * Turns a downloaded image into the display copy and a small thumbnail.
- * GIFs keep their animation when small enough; everything heavy becomes WebP.
+ * Animated GIFs are always kept byte-for-byte; callers decide whether to attach
+ * them or link the source URL. Heavy still images become WebP.
  */
 export async function processBuffer(input: Buffer, options: ProcessBufferOptions = {}): Promise<ProcessedImage> {
     const urlExt = options.urlExt ?? null;
     const contentType = (options.contentType ?? "").toLowerCase();
     const maxPx = options.maxPx ?? envInt("IMAGE_NORMALIZE_MAX_PX", 1024);
     const thumbPx = options.thumbPx ?? envInt("IMAGE_THUMB_MAX_PX", 256);
-    const gifKeepBytes = options.gifKeepBytes ?? 1024 * 1024;
     const normalizeBytes = options.normalizeBytes ?? 512 * 1024;
 
     const metadata = await sharp(input, { failOn: "none" }).metadata();
@@ -539,11 +580,11 @@ export async function processBuffer(input: Buffer, options: ProcessBufferOptions
     let displayExt: string;
     let normalized = false;
 
-    if (gif && input.byteLength <= gifKeepBytes) {
-        // Keep the animation intact.
+    if (gif) {
+        // Never flatten an animated GIF to a single frame.
         display = input;
         displayExt = "gif";
-    } else if (gif || maxDimension > maxPx || input.byteLength > normalizeBytes || !knownExt) {
+    } else if (maxDimension > maxPx || input.byteLength > normalizeBytes || !knownExt) {
         display = await sharp(input, { failOn: "none", pages: 1 })
             .rotate()
             .resize({ width: maxPx, height: maxPx, fit: "inside", withoutEnlargement: true })
@@ -638,6 +679,7 @@ function insertJob(job: Job): void {
 
 function enqueue(job: Job, force = false): void {
     if (stopping) return;
+    if (isGifUrl(job.url)) return;
     if (memory.get(job.url)) return;
     if (queuedUrls.has(job.url) || inflight.has(job.url)) return;
 
@@ -814,6 +856,7 @@ function logProgress(): void {
 
 export function warm(url: string, priority: number = PRIORITY.live): void {
     if (!isEnabled() || !url || stopping) return;
+    if (isGifUrl(url)) return;
     const cached = memory.get(url);
     if (cached) return;
 
@@ -908,6 +951,17 @@ async function recordManifestEntry(cached: CachedImage): Promise<void> {
     if (completionsSinceFlush < 25) return;
     completionsSinceFlush = 0;
     await flushManifest().catch((error) => console.error(`[imageCache] manifest write failed: ${errorMessage(error)}`));
+}
+
+/** Deletes legacy flattened display/thumb files cached for a GIF URL. */
+async function removeLegacyGifCache(root: string, url: string): Promise<void> {
+    const key = cacheKey(url);
+    await Promise.all([
+        ...DISPLAY_EXTENSIONS
+            .filter((ext) => ext !== "gif")
+            .map((ext) => fs.promises.unlink(path.join(displayDirectory(root), `${key}.${ext}`)).catch(() => undefined)),
+        fs.promises.unlink(path.join(thumbDirectory(root), `${key}.webp`)).catch(() => undefined),
+    ]);
 }
 
 function hydrateFailures(manifest: Manifest): void {
@@ -1059,7 +1113,14 @@ async function runBulkWarm(): Promise<WarmStats> {
         manifest.targetHash = hash;
 
         let missing = 0;
+        let gifs = 0;
         for (const target of targets) {
+            if (isGifUrl(target.url)) {
+                gifs++;
+                // Remove flattened frames cached by versions that normalized GIFs.
+                await removeLegacyGifCache(root, target.url);
+                continue;
+            }
             const found = await findDisplay(root, cacheKey(target.url), target.url);
             if (found) continue;
             missing++;
@@ -1073,7 +1134,7 @@ async function runBulkWarm(): Promise<WarmStats> {
             });
         }
 
-        log(`bulk warm: ${targets.length} targets, ${missing} missing, ${targets.length - missing} already cached${reusedManifest ? " (manifest hash match)" : ""}`);
+        log(`bulk warm: ${targets.length} targets (${gifs} GIFs served directly), ${missing} missing, ${targets.length - missing - gifs} already cached${reusedManifest ? " (manifest hash match)" : ""}`);
 
         if (missing === 0) {
             await flushManifest(Date.now());

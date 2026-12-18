@@ -34,6 +34,13 @@ export const MANUAL_RUNS_PER_DAY = 3;
 export const MAX_SUPPORTS = 5;
 export const MAX_DISPATCH_MEMBERS = 8;
 
+/** Value stored in the users.expeditionreminder column. */
+export const EXPEDITION_REMINDER_MODE = {
+    off: 0,
+    dm: 1,
+    ping: 2,
+} as const;
+
 /** Maximum exploration progress an area can reach. */
 export const MAX_AREA_PROGRESS = 70;
 

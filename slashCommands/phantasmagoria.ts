@@ -33,6 +33,62 @@ function strategySuffix(strategyId: number | undefined): string {
     return strategy ? ` [ ${strategy.emoji} ]` : "";
 };
 
+/** Parses the "Weapon / Shield" modal field into slot updates (`null` = clear slot), or an error message. */
+function parsePhantasmWeaponShield(
+    input: string,
+    resolveItem: (name: string) => { id: number; name: string; category: string; type: string } | undefined,
+): { ok: true; changes: Partial<Record<"weapon" | "shield", number | null>>; } | { ok: false; error: string; } {
+    const raw = input.trim();
+    if (!raw) return { ok: true, changes: {} };
+
+    const rawParts = raw.split("/");
+    if (rawParts.length > 2) {
+        return { ok: false, error: "Please enter at most one weapon and one shield, separated by `/`." };
+    };
+
+    const parts = rawParts.map((p) => p.trim());
+    const tokens = parts.filter((p) => p.length > 0);
+    if (tokens.length === 0) return { ok: true, changes: {} };
+
+    // A lone "remove" (or "remove / remove") clears both slots.
+    if (tokens.every((t) => t.toLowerCase() === "remove")) {
+        if (tokens.length === 1 && parts.length === 2) {
+            // Explicit empty side, e.g. "remove /" or "/ remove": clear that positional slot only.
+            return { ok: true, changes: parts[0].length > 0 ? { weapon: null } : { shield: null } };
+        };
+        return { ok: true, changes: { weapon: null, shield: null } };
+    };
+
+    const changes: Partial<Record<"weapon" | "shield", number | null>> = {};
+    let removeToken = false;
+
+    for (const token of tokens) {
+        if (token.toLowerCase() === "remove") {
+            removeToken = true;
+            continue;
+        };
+
+        const item = resolveItem(token);
+        if (!item) {
+            return { ok: false, error: `No unique item named **${token}** was found!` };
+        };
+        const slot = item.type === "shield" ? "shield" : item.category === "weapon" ? "weapon" : undefined;
+        if (!slot) {
+            return { ok: false, error: `**${item.name}** is not a weapon or a shield!` };
+        };
+        if (changes[slot] !== undefined) {
+            return { ok: false, error: `You can only equip one weapon and one shield!` };
+        };
+        changes[slot] = item.id;
+    };
+
+    if (removeToken) {
+        changes[changes.weapon !== undefined ? "shield" : "weapon"] = null;
+    };
+
+    return { ok: true, changes };
+};
+
 function getRaidButtonRow(tab: string, canPlay: boolean): ActionRowBuilder<ButtonBuilder>[] {
     if (tab === "overview") {
         return [
@@ -125,7 +181,7 @@ function getModal(uid: string) {
                     .setCustomId('weapon_shield')
                     .setLabel("Weapon / Shield")
                     .setStyle(TextInputStyle.Short)
-                    .setPlaceholder('E.g. Excalibur / Aegis (type "remove / remove" to remove)')
+                    .setPlaceholder('E.g. Excalibur / King\'s Aegis (type "remove" to clear)')
                     .setRequired(false)
             ),
             new ActionRowBuilder<TextInputBuilder>().addComponents(
@@ -325,34 +381,37 @@ function raidOverview({ interaction, stats, userItems }: { interaction: ChatInpu
                         const weaponShield = r.fields.getTextInputValue('weapon_shield');
                         const armorSet = r.fields.getTextInputValue('armor_set');
 
-                        if (!stats.phantasmagoria_equipment) stats.phantasmagoria_equipment = {};
+                        // Work on clones so a validation error never leaves the cached schema half-updated.
+                        const nextSupports = [...(stats.phantasmagoria_supports ?? [])];
+                        let nextClass = stats.phantasmagoria_class;
+                        const nextEquipment = { ...(stats.phantasmagoria_equipment ?? {}) };
 
                         // Match character
                         if (support1) {
                             if (support1.toLowerCase() === "remove") {
-                                stats.phantasmagoria_supports[0] = null as any;
+                                nextSupports[0] = null as any;
                             } else {
                                 let getChar = search(support1, stats.chars, interaction, true);
                                 if (getChar?.name) {
                                     if (!stats.chars.includes(getChar.id)) return r.reply({ content: `You don't have a copy of **${getChar.name}**`, ephemeral: true });
                                     if (stats.battlechar === getChar.id) return r.reply({ content: `You can't use your equipped character as a support!`, ephemeral: true });
-                                    if (stats.phantasmagoria_supports.includes(getChar.id)) return r.reply({ content: `**${getChar.name}** is already set as a support!`, ephemeral: true });
-                                    stats.phantasmagoria_supports[0] = getChar.id;
+                                    if (nextSupports.includes(getChar.id)) return r.reply({ content: `**${getChar.name}** is already set as a support!`, ephemeral: true });
+                                    nextSupports[0] = getChar.id;
                                 };
                             };
                         };
 
                         if (support2) {
                             if (support2.toLowerCase() === "remove") {
-                                stats.phantasmagoria_supports[1] = null as any;
+                                nextSupports[1] = null as any;
                             } else {
                                 let getChar = search(support2, stats.chars, interaction, true);
                                 if (getChar?.name) {
                                     if (!stats.chars.includes(getChar.id)) return r.reply({ content: `You don't have a copy of **${getChar.name}**`, ephemeral: true });
                                     if (stats.battlechar === getChar.id) return r.reply({ content: `You can't use your equipped character as a support!`, ephemeral: true });
-                                    if (stats.phantasmagoria_supports.includes(getChar.id)) return r.reply({ content: `**${getChar.name}** is already set as a support!`, ephemeral: true });
-                                    if (stats.phantasmagoria_supports[0] != null) stats.phantasmagoria_supports[1] = getChar.id;
-                                    else stats.phantasmagoria_supports[0] = getChar.id;
+                                    if (nextSupports.includes(getChar.id)) return r.reply({ content: `**${getChar.name}** is already set as a support!`, ephemeral: true });
+                                    if (nextSupports[0] != null) nextSupports[1] = getChar.id;
+                                    else nextSupports[0] = getChar.id;
                                 };
                             };
                         };
@@ -360,53 +419,32 @@ function raidOverview({ interaction, stats, userItems }: { interaction: ChatInpu
                         // Match class
                         if (phantasmClass) {
                             if (phantasmClass.toLowerCase() === "remove") {
-                                stats.phantasmagoria_class = null as any;
+                                nextClass = null as any;
                             } else {
                                 let getCls = searchClass(phantasmClass, interaction, true);
                                 if (getCls?.name) {
-                                    stats.phantasmagoria_class = classes.indexOf(getCls);
+                                    nextClass = classes.indexOf(getCls);
                                 };
                             };
                         };
 
                         // Match weapon / shield
                         if (weaponShield) {
-                            const parts = weaponShield.split(" / ").map(s => s.trim());
-                            const weaponPart = parts[0];
-                            const shieldPart = parts[1];
-
-                            if (weaponPart && weaponPart.toLowerCase() === "remove") {
-                                delete stats.phantasmagoria_equipment.weapon;
-                            } else if (weaponPart) {
-                                let item = searchItem(weaponPart, interaction, true);
-                                if (item?.name) {
-                                    if (item.category !== "weapon" || item.type === "shield") {
-                                        return r.reply({ content: `**${item.name}** is not a weapon!`, ephemeral: true });
-                                    };
-                                    stats.phantasmagoria_equipment.weapon = item.id;
-                                };
-                            };
-
-                            if (shieldPart && shieldPart.toLowerCase() === "remove") {
-                                delete stats.phantasmagoria_equipment.shield;
-                            } else if (shieldPart) {
-                                let item = searchItem(shieldPart, interaction, true);
-                                if (item?.name) {
-                                    if (item.type !== "shield") {
-                                        return r.reply({ content: `**${item.name}** is not a shield!`, ephemeral: true });
-                                    };
-                                    stats.phantasmagoria_equipment.shield = item.id;
-                                };
+                            const parsed = parsePhantasmWeaponShield(weaponShield, (name) => searchItem(name, interaction, true));
+                            if (!parsed.ok) return r.reply({ content: parsed.error, ephemeral: true });
+                            for (const [slot, value] of Object.entries(parsed.changes)) {
+                                if (value === null) delete nextEquipment[slot];
+                                else if (value !== undefined) nextEquipment[slot] = value;
                             };
                         };
 
                         // Match armor set
                         if (armorSet) {
                             if (armorSet.toLowerCase() === "remove") {
-                                delete stats.phantasmagoria_equipment.helmet;
-                                delete stats.phantasmagoria_equipment.cuirass;
-                                delete stats.phantasmagoria_equipment.gloves;
-                                delete stats.phantasmagoria_equipment.boots;
+                                delete nextEquipment.helmet;
+                                delete nextEquipment.cuirass;
+                                delete nextEquipment.gloves;
+                                delete nextEquipment.boots;
                             } else {
                                 const getSet = searchItem(armorSet, interaction, true, { returnSet: true });
                                 if (!getSet || !(getSet instanceof armorInfo)) {
@@ -414,16 +452,21 @@ function raidOverview({ interaction, stats, userItems }: { interaction: ChatInpu
                                 };
                                 const setItems = items.filter((item) => item instanceof armorInfo && item.setname === getSet.setname) as armorInfo[];
                                 for (const piece of setItems) {
-                                    if (piece.type) stats.phantasmagoria_equipment[piece.type] = piece.id;
+                                    if (piece.type) nextEquipment[piece.type] = piece.id;
                                 };
                             };
                         };
+
+                        // All fields valid — commit to cached schema and database.
+                        stats.phantasmagoria_supports = nextSupports;
+                        stats.phantasmagoria_class = nextClass;
+                        stats.phantasmagoria_equipment = nextEquipment;
 
                         // Update users table
                         await updateUsers(interaction.user.id, {
                             phantasmagoria_supports: { type: "set", value: stats.phantasmagoria_supports },
                             phantasmagoria_class: { type: "set", value: stats.phantasmagoria_class },
-                            phantasmagoria_equipment: { type: "set", value: stats.phantasmagoria_equipment ?? {} },
+                            phantasmagoria_equipment: { type: "set", value: stats.phantasmagoria_equipment },
                         });
 
                         if (!play.ended) await interaction.editReply({ embeds: [Embed.setDescription(getDesc())], components: [...getRaidButtonRow("overview", isPhantasmEventActive()), getBossSelectRow(stats)] });
@@ -807,6 +850,9 @@ const exportCommand: SlashCommand = {
         let myChar = characters[stats.battlechar];
         const fightStats = { ...stats };
         if (stats.phantasmagoria_class != null) fightStats.class = stats.phantasmagoria_class;
+        // Phantasm build equipment is free-form, so always allow a shield to be evaluated
+        // (matches how trial/liminal/christmas builds force the shield slot on).
+        fightStats.shield_slot = 1;
         if (stats.phantasmagoria_equipment) {
             fightStats.equipment = { ...stats.equipment };
             for (const [slot, value] of Object.entries(stats.phantasmagoria_equipment)) {

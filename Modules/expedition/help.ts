@@ -48,7 +48,7 @@ export const HELP_PAGES: ExpeditionHelpPage[] = [
             "> · 🎣 Fishing trips (fish)",
             "> · 🗝️ Ruin scouting (area loot)",
             "> · <:LuminousPsssh:1071574041116295328> Arena spars (completes fight Camelot quests)",
-            "> · 🔎 Hero identification (completes guess character quests)",
+            "> · 🔎 Hero identification (progresses the Earn 50 Lilium quest)",
             "> · <:guild:1580956934218195114> Guild deliveries (250–749 coins donated by the expedition)",
             "> · <a:encounter:1580958473364176936> Boss encounters (Rare, drops chests)",
             "",

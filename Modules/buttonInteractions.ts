@@ -1,3 +1,4 @@
+import { ActionRowBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import type { AnySelectMenuInteraction, ButtonInteraction, Collection, MessageComponentInteraction } from 'discord.js';
 import { markAcknowledged, markInteractionFailed } from './responsivenessTelemetry';
 
@@ -83,3 +84,51 @@ export function collectComponentUpdates<T extends ButtonInteraction | AnySelectM
 }
 
 export const collectButtonUpdates = collectComponentUpdates<ButtonInteraction>;
+
+/**
+ * Opens a modal asking for a page number and resolves to the chosen page.
+ * Out-of-range or non-numeric input falls back to page 1, matching the slash `page` option.
+ * Returns null when the modal is dismissed or times out.
+ * The button must use an `ignore_defer` customId so it can open the modal immediately.
+ */
+export async function promptPageJump(button: ButtonInteraction, pagesTotal: number, time = 90000): Promise<number | null> {
+    const modalId = `page_jump_${Math.random().toString(36).substring(2, 15)}`;
+    try {
+        await button.showModal(
+            new ModalBuilder()
+                .setCustomId(modalId)
+                .setTitle('Jump to Page')
+                .addComponents(
+                    new ActionRowBuilder<TextInputBuilder>().addComponents(
+                        new TextInputBuilder()
+                            .setCustomId('page')
+                            .setLabel(`Page number (1-${pagesTotal})`)
+                            .setStyle(TextInputStyle.Short)
+                            .setMinLength(1)
+                            .setMaxLength(5)
+                            .setRequired(true)
+                            .setPlaceholder(`1-${pagesTotal}`),
+                    ),
+                ),
+        );
+    } catch {
+        return null;
+    };
+
+    let submit;
+    try {
+        submit = await button.awaitModalSubmit({
+            filter: (m) => m.customId === modalId && m.user.id === button.user.id,
+            time,
+        });
+    } catch {
+        // Dismissed or timed out. The click was consumed by the modal, so there is nothing to answer.
+        return null;
+    };
+
+    const raw = submit.fields.getTextInputValue('page').trim();
+    const parsed = /^\d+$/.test(raw) ? Number(raw) : NaN;
+    const page = Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= pagesTotal ? parsed : 1;
+    await submit.deferUpdate();
+    return page;
+};

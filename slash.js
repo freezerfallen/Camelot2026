@@ -1390,6 +1390,15 @@ const commands = [
 						{ name: 'expeditions', value: 'expeditions' },
 					)
 			)
+			.addStringOption(option =>
+				option.setName('mode')
+					.setDescription('Expedition reminder mode')
+					.setRequired(false)
+					.addChoices(
+						{ name: 'dm', value: 'dm' },
+						{ name: 'ping', value: 'ping' },
+					)
+			)
 	}.data.toJSON(),
 	// {
 	// 	data: new SlashCommandBuilder()

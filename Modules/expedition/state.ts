@@ -96,6 +96,8 @@ export function normalizeExpeditionState(raw: unknown): ExpeditionState {
             // the claim loop run for an unbounded number of actions.
             const actionCount = Math.min(MAX_DISPATCH_MEMBERS * 24, Math.floor(numberOr(dispatch.actionCount, 0)));
             const hours = Math.min(24, numberOr(dispatch.durationHours, 0));
+            // Ping-mode reminders announce here; only snowflake-looking strings pass.
+            const channelId = typeof dispatch.channelId === "string" && /^\d{1,25}$/.test(dispatch.channelId) ? dispatch.channelId : undefined;
             base.dispatch = {
                 areaId,
                 characterIds,
@@ -103,6 +105,7 @@ export function normalizeExpeditionState(raw: unknown): ExpeditionState {
                 readyAt,
                 ...(actionCount > 0 ? { actionCount } : {}),
                 ...(hours > 0 ? { durationHours: hours } : {}),
+                ...(channelId ? { channelId } : {}),
             };
         };
     };

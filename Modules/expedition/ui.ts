@@ -37,6 +37,7 @@ import {
     assertExploreStartAllowed,
     claimDispatch,
     DispatchClaimRewards,
+    LILIES_PER_IDENTIFY,
     runFloorBattle,
     startDispatchInLock,
 } from "./runs";
@@ -784,7 +785,7 @@ async function startSavedDispatch(interaction: ButtonInteraction, userId: string
             if (!team.length) {
                 throw new ExpeditionError("Set your dispatch team with `/expedition team mode:dispatch` first.");
             };
-            return startDispatchInLock(userId, interaction.client, areaId, team);
+            return startDispatchInLock(userId, interaction.client, areaId, team, interaction.channelId ?? null);
         });
         await interaction.followUp({ content: `<:dispatch:1580956915322585128> Dispatch started! Your team returns <t:${Math.floor(result.readyAt / 1000)}:R>.`, ephemeral: true });
         await dailies[13].update(interaction, interaction.client, 1); // Remote Orders
@@ -1041,6 +1042,10 @@ async function claim(interaction: ButtonInteraction, userId: string) {
         };
         if (result.dungeonKills > 0) questUpdates.push(dailies[2].update(interaction, interaction.client, result.dungeonKills));
         if (result.camelot) questUpdates.push(dailies[5].update(interaction, interaction.client, 1));
+        if (result.identifies > 0) {
+            // Identifies credit the Harvest quest like /guess wins, without paying out Lilium.
+            questUpdates.push(dailies[1].update(interaction, interaction.client, result.identifies * LILIES_PER_IDENTIFY));
+        };
         await Promise.allSettled(questUpdates);
     } catch (error) {
         if (error instanceof ExpeditionError) {

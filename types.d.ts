@@ -342,6 +342,8 @@ export interface ExpeditionDispatchState {
     /** Frozen at start so levelling Duration mid-dispatch cannot change the payout. */
     actionCount?: number;
     durationHours?: number;
+    /** Channel the dispatch was started from, for ping-mode reminders. */
+    channelId?: string;
 }
 
 export interface ExpeditionLoadoutState {

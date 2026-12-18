@@ -1,4 +1,5 @@
 import { updateUsers } from "../Modules/queries";
+import { EXPEDITION_REMINDER_MODE } from "../Modules/expedition/core";
 import { SlashCommand } from '../types';
 
 const exportCommand: SlashCommand = {
@@ -17,8 +18,18 @@ const exportCommand: SlashCommand = {
         };
 
         if (reminder === "expeditions") {
-            updateUsers(interaction.user.id, { expeditionreminder: { type: 'set', value: author.schema.expeditionreminder ? 0 : 1 } });
-            return interaction.reply(`${author.schema.expeditionreminder ? "Disabled" : "Enabled"} expedition reminders`);
+            const mode = interaction.options.getString('mode');
+
+            // An explicit mode always enables (or re-points) the reminder.
+            if (mode) {
+                const value = mode === "ping" ? EXPEDITION_REMINDER_MODE.ping : EXPEDITION_REMINDER_MODE.dm;
+                updateUsers(interaction.user.id, { expeditionreminder: { type: 'set', value } });
+                return interaction.reply(`Enabled expedition reminders (${mode})`);
+            };
+
+            // No mode given: toggle between off and DM.
+            updateUsers(interaction.user.id, { expeditionreminder: { type: 'set', value: author.schema.expeditionreminder ? EXPEDITION_REMINDER_MODE.off : EXPEDITION_REMINDER_MODE.dm } });
+            return interaction.reply(`${author.schema.expeditionreminder ? "Disabled expedition reminders" : "Enabled expedition reminders (DM)"}`);
         };
     },
 };

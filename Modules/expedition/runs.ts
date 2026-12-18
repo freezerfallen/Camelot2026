@@ -179,6 +179,8 @@ export interface DispatchClaimRewards {
     /** Guild that receives the expedition's donation, when the player is in one. */
     guildId: string | null;
     camelot: boolean;
+    /** Heroes identified by the team (credits the Harvest daily quest). */
+    identifies: number;
 }
 
 export interface DispatchClaimCancelled {
@@ -204,12 +206,12 @@ export function assertDispatchStartAllowed(state: ExpeditionState, userId: strin
     if (getManualLock(userId)) throw new ExpeditionError("You are currently exploring. Finish that run before dispatching.");
 }
 
-export async function startDispatch(userId: string, client: Client, areaId: number, characterIds: number[]): Promise<StartDispatchResult> {
-    return withStartLock(userId, () => startDispatchInLock(userId, client, areaId, characterIds));
+export async function startDispatch(userId: string, client: Client, areaId: number, characterIds: number[], channelId: string | null = null): Promise<StartDispatchResult> {
+    return withStartLock(userId, () => startDispatchInLock(userId, client, areaId, characterIds, channelId));
 }
 
 /** Runs inside an existing `withStartLock`, so callers can read the team under the same queue. */
-export async function startDispatchInLock(userId: string, client: Client, areaId: number, characterIds: number[]): Promise<StartDispatchResult> {
+export async function startDispatchInLock(userId: string, client: Client, areaId: number, characterIds: number[], channelId: string | null = null): Promise<StartDispatchResult> {
     const area = getArea(areaId);
     if (!area) throw new ExpeditionError("That area does not exist.");
     if (isAreaExpired(area)) throw new ExpeditionError("That area has expired and can no longer be explored.");
@@ -242,13 +244,15 @@ export async function startDispatchInLock(userId: string, client: Client, areaId
             // Freeze the payout shape so levelling Duration mid-dispatch is not retroactive.
             actionCount: Math.max(1, Math.round(uniqueIds.length * hours)),
             durationHours: hours,
+            // Frozen for ping-mode reminders; older dispatches simply omit it.
+            ...(channelId ? { channelId } : {}),
         };
         return ready;
     });
 
     client.userCache.delete(userId);
 
-    // DM the player when the dispatch returns, if they opted in via /reminder.
+    // Remind the player when the dispatch returns, if they opted in via /reminder.
     if (user.expeditionreminder) scheduleExpeditionReminder(client, userId, readyAt);
 
     return { readyAt };
@@ -285,6 +289,7 @@ export async function claimDispatch(userId: string, interactionClient: Client): 
         const dungeonKills = actions.reduce((total, entry) => total + entry.dungeonKills, 0);
         const camelot = actions.some((entry) => entry.camelot);
         const exPulls = actions.reduce((total, entry) => total + (entry.exPulls ?? 0), 0);
+        const identifies = actions.filter((entry) => entry.kind === "identify").length;
 
         const hours = dispatch.durationHours ?? durationHours(state.traits.duration.level);
         const baseCoins = Math.round((60 + progress * 2 + dispatch.characterIds.length * 20) * (1 + hours / 24));
@@ -396,6 +401,7 @@ export async function claimDispatch(userId: string, interactionClient: Client): 
             donation,
             guildId: account.guildId,
             camelot,
+            identifies,
         };
     });
 
@@ -451,6 +457,12 @@ interface DispatchActionDefinition {
     /** One is picked at random each time the action appears. Add more for variety. */
     texts: DispatchActionText[];
 }
+
+/**
+ * Harvest daily quest ("Earn 50 Lilium") progress per identified hero, mirroring
+ * a clean /guess win. The quest is credited without paying out Lilium.
+ */
+export const LILIES_PER_IDENTIFY = 10;
 
 /**
  * Add a new dispatch action by adding one object here. Add extra `texts`

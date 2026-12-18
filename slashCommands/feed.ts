@@ -1,5 +1,5 @@
 import { EmbedBuilder } from "discord.js";
-import { items } from "../Modules/items";
+import { fishInfo, items } from "../Modules/items";
 import { characters } from "../Modules/chars";
 import { getDetailedStats, rarityColor, formatNumberWithQuotes } from "../Modules/functions";
 import { SlashCommand } from '../types';
@@ -25,6 +25,7 @@ const exportCommand: SlashCommand = {
         const amountFlag = interaction.options.getString('amount') ?? "1";
 
         if (items[selected]?.category !== "fish") return interaction.reply(`Please select a fish from your inventory.`);
+        if (!(items[selected] as fishInfo).consumable) return interaction.reply(`**${items[selected].name}** cannot be fed to your character.`);
 
         const inv = author.schema;
 
@@ -96,7 +97,7 @@ const exportCommand: SlashCommand = {
         if (!inv) return [];
 
         const fish = Object.entries(inv.items)
-            .filter(([key, amount]) => items[key as any].category === "fish" && amount > 0)
+            .filter(([key, amount]) => items[key as any].category === "fish" && (items[key as any] as fishInfo).consumable && amount > 0)
             .sort((a, b) => parseInt(b[0]) - parseInt(a[0]));
 
         return fish.map((e) => ({ name: `${items[e[0] as any].name} (${charxpByRarity[items[e[0] as any].grade]}xp) | x${e[1]}`, value: e[0] })).filter((e) => e.name.toLowerCase().includes(interaction.options.getFocused().toLowerCase()));

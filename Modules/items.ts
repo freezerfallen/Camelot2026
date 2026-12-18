@@ -12,8 +12,8 @@ export { itemInfo };
 export class fishInfo extends itemInfo {
     private _consumable: boolean;
 
-    constructor(name: string, category: ItemCategory, type: ItemType, obtain: string[], consumable: boolean, emoji: Emoji, image: `https://${string}`, grade: ItemRarity, id: number, unique: boolean = false, tradable: boolean = true, sellable: boolean = true) {
-        super(name, category, type, obtain, emoji, image, grade, id, unique, tradable, sellable);
+    constructor(name: string, category: ItemCategory, type: ItemType, obtain: string[], consumable: boolean, emoji: Emoji, image: `https://${string}`, grade: ItemRarity, id: number, unique: boolean = false, tradable: boolean = true, sellable: boolean = true, desc: string = "", flair: string = "") {
+        super(name, category, type, obtain, emoji, image, grade, id, unique, tradable, sellable, desc, flair);
         this._consumable = consumable;
     };
 
@@ -4945,11 +4945,21 @@ export const items = [
     }, (level) => `A successful block heals the wearer for **${[1, 1, 1, 2, 2][level - 1]}%** of their max HP and increases their Crit Rate by **${[3, 4, 5, 5, 5][level - 1]}%** (max **${[15, 20, 25, 25, 30][level - 1]}%**).`, "The Starweaver's Glimmer is a resplendent ring crafted from gleaming starlight-infused gold. Adorned with twinkling gems simulating stars captured in a dance of celestial light, the ring seems almost alive, as if the cosmos pulse within its frame. Its design is elegant, with swirling motifs that resemble the night sky, while the center swirl lightened, alluring and trapping the gazes of many. This ring is believed to bless its wearer with newfound insight and inspiration, allowing them to communicate with celestial forces for guidance.  Equipped with the ring allows the bearer to finalize decisions with accordance to the relics of the past, weaving their fate among the constellations.", "unique", 703).withStreams("crit"),
     new ringInfo("Tidebound Crown", "ring", "ring", ["raid"], "<:tidebound_crown:1334127016932282419>", "https://i.ibb.co/mV0sGbHG/Tidebound-Crown.png", 5, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => { //* Duo
 
-        // On Crit: +5/7.5/10/12.5/15% BR (3 turns)
+        myStats.tideboundCrownRound = -1;
+        myStats.tideboundCrownUsed = 0;
+
+        // On Crit: +5/7.5/10/12.5/15% BR (3 turns), up to 3 times per round
         matchStats.on("crit", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
             if (caster === myStats) {
-                myStats.br += [0.05, 0.075, 0.1, 0.125, 0.15][level - 1];
-                mybuff.br.push(new buffInfo("+", [0.05, 0.075, 0.1, 0.125, 0.15][level - 1], 3));
+                if (myStats.tideboundCrownRound !== matchStats.round) {
+                    myStats.tideboundCrownRound = matchStats.round;
+                    myStats.tideboundCrownUsed = 0;
+                };
+                if (myStats.tideboundCrownUsed < 3) {
+                    myStats.tideboundCrownUsed++;
+                    myStats.br += [0.05, 0.075, 0.1, 0.125, 0.15][level - 1];
+                    mybuff.br.push(new buffInfo("+", [0.05, 0.075, 0.1, 0.125, 0.15][level - 1], 3));
+                };
             };
         });
 
@@ -5413,21 +5423,28 @@ export const items = [
     }, (level) => `After being hit by a critical strike, the wearer heals **${[3, 3.5, 4, 4.5, 5][level - 1]}%** of their missing HP.`, "The Gemweaver ring boasts a luxurious silver base entwined with intricate vines of alloy, symbolizing the harmony of nature and craftsmanship. At its heart sits a large, round emerald, backed by a delicate array of smaller gemstones in hues of purple and green, resembling a lush garden in full bloom. The craftsmanship showcases fine details, like curling tendrils that wrap around the band. Empowered by ancient magic, this ring allows its wearer to manipulate the power of gems, enhancing their spells and abilities while granting protection against elemental forces, making it ideal for artisans and elementalists alike.", "legendary", 729).withStreams("crit"),
     new ringInfo("Malakay's Legacy", "ring", "ring", ["raid"], "<:malakays_legacy:1336032778680143942>", "https://i.ibb.co/ksrQz96V/Crimson-Pulse.png", 7, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => { //* noHeal
 
+        myStats.malakayBaseRound = -1;
+        myStats.malakayBonusRound = -1;
+
         // On own miss: -3% HP; +7.5/8.75/10% atk, +7.5/8.75/10% md for 2 turns
         matchStats.on("miss", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
             if (caster === eStats) {
                 const atkBuff = Math.floor(myStats.atk * (0.05 + 0.0125 * (level - 1)));
                 const mdBuff = Math.floor(myStats.md * (0.05 + 0.0125 * (level - 1)));
 
-                myStats.atk += atkBuff;
-                myStats.md += mdBuff;
-                mybuff.atk.push(new buffInfo("+", atkBuff, 3));
-                mybuff.md.push(new buffInfo("+", mdBuff, 3));
+                if (myStats.malakayBaseRound !== matchStats.round) {
+                    myStats.malakayBaseRound = matchStats.round;
+                    myStats.atk += atkBuff;
+                    myStats.md += mdBuff;
+                    mybuff.atk.push(new buffInfo("+", atkBuff, 3));
+                    mybuff.md.push(new buffInfo("+", mdBuff, 3));
+                };
 
                 myStats.hp -= Math.floor(myStats.hp * 0.03);
 
                 // If dodge/block streak >= 3: +10/12.5/15/17.5/20/22.5/25% atk, md for 1 turn
-                if (myStats.dodgeStreak >= 3 || myStats.blockStreak >= 3) {
+                if ((myStats.dodgeStreak >= 3 || myStats.blockStreak >= 3) && myStats.malakayBonusRound !== matchStats.round) {
+                    myStats.malakayBonusRound = matchStats.round;
                     mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * 0.1 + 0.025 * (level - 1)), 1));
                     mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * 0.1 + 0.025 * (level - 1)), 1));
                     myStats.atk += Math.floor(myStats.atk * 0.1 + 0.025 * (level - 1));
@@ -5449,8 +5466,10 @@ export const items = [
     new ringInfo("Defenders Signet", "ring", "ring", ["raid"], "<:defenders_signet:1340489145142743120>", "https://i.ibb.co/Kx1XZj1M/Defender-s-Signet.png", 3, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => { //* Magma
 
         // Reduce incoming dmg by 30/35/40% for 1 turn
+        myStats.defendersSignetRound = -1;
         matchStats.on("DEF", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
-            if (caster === myStats) {
+            if (caster === myStats && myStats.defendersSignetRound !== matchStats.round) {
+                myStats.defendersSignetRound = matchStats.round;
                 const dmgReduction = [30, 35, 40][level - 1] / 100;
                 myStats.damageReduction += dmgReduction;
 
@@ -5612,8 +5631,10 @@ export const items = [
     new ringInfo("Harmony's Edge", "ring", "ring", ["raid"], "<:harmonys_edge:1336486295320526969>", "https://i.ibb.co/zhz7WrB6/Harmony-s-Edge.png", 7, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => { //* Mail
 
         // +10/12.5/15/17.5/20/22.5/25% ATK/MD (2 rounds)
+        myStats.harmonyAtkRound = -1;
         matchStats.on("ATK", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
-            if (caster === myStats && matchStats.round % 4 === 0) {
+            if (caster === myStats && matchStats.round % 4 === 0 && myStats.harmonyAtkRound !== matchStats.round) {
+                myStats.harmonyAtkRound = matchStats.round;
                 const buffScale = [10, 12.5, 15, 17.5, 20, 22.5, 25][level - 1] / 100;
                 mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * buffScale), 2));
                 mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * buffScale), 2));
@@ -5623,8 +5644,10 @@ export const items = [
         });
 
         // +10/12/14/16/18/19/20% BR (2 rounds)
+        myStats.harmonyDefRound = -1;
         matchStats.on("DEF", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
-            if (caster === myStats && matchStats.round % 4 === 0) {
+            if (caster === myStats && matchStats.round % 4 === 0 && myStats.harmonyDefRound !== matchStats.round) {
+                myStats.harmonyDefRound = matchStats.round;
                 const buff = [10, 12, 14, 16, 18, 19, 20][level - 1] / 100;
                 mybuff.br.push(new buffInfo("+", buff, 2));
                 myStats.br += buff;
@@ -5789,8 +5812,10 @@ export const items = [
     new ringInfo("Aqua Serpent", "ring", "ring", ["raid"], "<:aqua_serpent:1336507449355665429>", "https://i.ibb.co/0RWgfmNb/Aqua-Serpent.png", 6, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => { //* Dusty
 
         // MD debuff on miss
+        myStats.aquaSerpentRound = -1;
         matchStats.on("miss", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
-            if (caster === myStats) {
+            if (caster === myStats && myStats.aquaSerpentRound !== matchStats.round) {
+                myStats.aquaSerpentRound = matchStats.round;
                 const mdDebuff = Math.floor(eStats.md * [20, 22, 24, 26, 28, 30][level - 1] / 100);
                 ebuff.md.push(new buffInfo("+", -mdDebuff, 2));
                 eStats.md -= mdDebuff;
@@ -6087,8 +6112,10 @@ export const items = [
     new ringInfo("Punishing Grace's Grasp", "ring", "ring", ["chest"], "<:punishing_graces_grasp:1338637021031436338>", "https://i.ibb.co/GvBnXXrh/Punishing-Grace-s-Grasp.png", 6, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
 
         // Debuff on miss
+        myStats.punishingGraceRound = -1;
         matchStats.on("miss", ({ trigger, caster, target, casterBuff, targetBuff, matchStats, options }) => {
-            if (caster === myStats) {
+            if (caster === myStats && myStats.punishingGraceRound !== matchStats.round) {
+                myStats.punishingGraceRound = matchStats.round;
                 const atkDebuff = Math.floor(eStats.atk * [20, 22, 24, 26, 28, 30][level - 1] / 100);
                 ebuff.atk.push(new buffInfo("+", -atkDebuff, 2));
                 eStats.atk -= atkDebuff;
@@ -6423,6 +6450,7 @@ export const items = [
     new ringInfo("Vermillion Vow", "ring", "ring", ["raid"], "<:vermillion_vow:1371784821281652736>", "https://i.ibb.co/Swgkb8KT/c.png", 4, (level) => async (myStats, myStatsFixed, eStats, mybuff, ebuff, char, enemy, matchStats, notice, embed, user, ...list) => {
 
         myStats.vermillionVowStacks = 0;
+        myStats.vermillionVowBuffRound = -1;
         const buffValue = [20, 25, 30, 30][level - 1] / 100;
         const stacksReq = [4, 4, 3, 3][level - 1];
 
@@ -6432,10 +6460,13 @@ export const items = [
                 myStats.vermillionVowStacks++;
 
                 if (myStats.vermillionVowStacks >= stacksReq) {
-                    mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * buffValue), 2));
-                    mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * buffValue), 2));
-                    myStats.atk += Math.floor(myStats.atk * buffValue);
-                    myStats.md += Math.floor(myStats.md * buffValue);
+                    if (myStats.vermillionVowBuffRound !== matchStats.round) {
+                        myStats.vermillionVowBuffRound = matchStats.round;
+                        mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * buffValue), 2));
+                        mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * buffValue), 2));
+                        myStats.atk += Math.floor(myStats.atk * buffValue);
+                        myStats.md += Math.floor(myStats.md * buffValue);
+                    };
                     myStats.vermillionVowStacks = 0;
                 };
             };
@@ -6445,10 +6476,13 @@ export const items = [
                 myStats.vermillionVowStacks++;
 
                 if (myStats.vermillionVowStacks >= stacksReq) {
-                    mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * buffValue), 2));
-                    mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * buffValue), 2));
-                    myStats.atk += Math.floor(myStats.atk * buffValue);
-                    myStats.md += Math.floor(myStats.md * buffValue);
+                    if (myStats.vermillionVowBuffRound !== matchStats.round) {
+                        myStats.vermillionVowBuffRound = matchStats.round;
+                        mybuff.atk.push(new buffInfo("+", Math.floor(myStats.atk * buffValue), 2));
+                        mybuff.md.push(new buffInfo("+", Math.floor(myStats.md * buffValue), 2));
+                        myStats.atk += Math.floor(myStats.atk * buffValue);
+                        myStats.md += Math.floor(myStats.md * buffValue);
+                    };
                     myStats.vermillionVowStacks = 0;
                 };
             };
@@ -7616,7 +7650,7 @@ export const items = [
     new fishInfo("Frostlya", "fish", "fish", ["Christmas (2026)"], true, "<a:frostlya:1578409521443766414>", "https://i.ibb.co/8n4jKKkV/frostlya.gif", "unique", 869),
     new fishInfo("Canoi", "fish", "fish", ["Christmas (2026)"], true, "<a:canoi:1578409461112897627>", "https://i.ibb.co/9HY3w2gQ/canoi.gif", "unique", 870),
     new fishInfo("Gingery", "fish", "fish", ["Christmas (2026)"], true, "<a:gingery:1578409545368215602>", "https://i.ibb.co/kgZhp8xP/gingery.gif", "unique", 871),
-    new fishInfo("Jolly Leviathan", "fish", "fish", ["Christmas (2026)"], false, "<a:leviathan:1578412611223949342>", "https://i.ibb.co/cSjvbK1n/leviathan.gif", "genesis", 872),
+    new fishInfo("Jolly Leviathan", "fish", "fish", ["Christmas (2026)"], false, "<a:leviathan:1578412611223949342>", "https://i.ibb.co/cSjvbK1n/leviathan.gif", "genesis", 872, false, true, true, "This cannot be consumed. But when owned, allows you to always catch something with `/fish` and have halved the cooldown to 15 seconds (does not stack with event)"),
 
     // Guild Shop - Others
     new lootInfo("Ascension Ticket", "loot", "ascension ticket", ["guild shop"], "<a:ascticket:1581307706327826472>", "https://i.ibb.co/PscpFmwH/ascticket.gif", "mythical", 873, false, false, false, "Can substitute a duplicate character when using `/ascend sacrifice`."),

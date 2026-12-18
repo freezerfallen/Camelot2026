@@ -34,6 +34,42 @@ test("resolveEmbedLocal attaches a local file for display and thumb", async () =
     }
 });
 
+async function makeGif(width, height) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "camelot-local-gif-"));
+    const file = path.join(dir, "c.gif");
+    await sharp({ create: { width, height, channels: 3, background: { r: 20, g: 120, b: 80 } } }).gif().toFile(file);
+    return { dir, file };
+}
+
+test("resolveEmbedLocal attaches small GIFs as animated gif files", async () => {
+    const { dir, file } = await makeGif(64, 48);
+    try {
+        const display = await resolveEmbedLocal(file, "https://i.ibb.co/x/c.gif", "display", "guess");
+        assert.ok(display.file, "expected a local GIF attachment");
+        assert.equal(display.url, "attachment://guess.gif");
+        assert.equal(display.file.name, "guess.gif");
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("resolveEmbedLocal links oversized GIFs from their source URL", async () => {
+    const { dir, file } = await makeGif(64, 48);
+    process.env.IMAGE_GIF_ATTACH_MAX_BYTES = "10";
+    try {
+        const display = await resolveEmbedLocal(file, "https://i.ibb.co/x/c.gif", "display", "guess");
+        assert.equal(display.url, "https://i.ibb.co/x/c.gif");
+        assert.equal(display.file, undefined);
+
+        const thumb = await resolveEmbedLocal(file, "https://i.ibb.co/x/c.gif", "thumb", "won");
+        assert.equal(thumb.url, "https://i.ibb.co/x/c.gif");
+        assert.equal(thumb.file, undefined);
+    } finally {
+        delete process.env.IMAGE_GIF_ATTACH_MAX_BYTES;
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 test("resolveEmbedLocal falls back to the original url when the local file is missing", async () => {
     const missing = path.join(os.tmpdir(), `camelot-missing-${Date.now()}-${process.pid}.png`);
     process.env.IMAGE_CACHE_ENABLED = "0"; // avoid the background warm fetch
